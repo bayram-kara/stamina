@@ -2192,7 +2192,7 @@ ekran: 135</pre></div></div>
     <button class="btn small" id="br_add" style="margin-top:10px">Ara ekle</button><span class="sub" id="br_msg" style="margin-left:8px"></span></div></div>
   <div class="sec"><div class="hd"><h3>Veriler</h3></div><div class="body">
     <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al.'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
-    <div class="row"><button class="btn small" id="exp">Yedek al</button><button class="btn small ghost" id="imp">İçe aktar</button><input type="file" id="impF" accept="application/json,.json" style="display:none"></div>
+    <div class="row"><button class="btn small" id="exp">Yedek al</button><button class="btn small ghost" id="imp">İçe aktar</button><input type="file" id="impF" style="display:none"></div>
     <div class="row" style="margin-top:10px"><button class="btn small ghost" id="demo">${demoN?'Örnek verileri sil':'75 günlük örnek veri yükle'}</button></div>
     <p class="sub">Örnek veriler analizleri denemen içindir; kendi girdiğin günlerin üzerine yazılmaz ve tek tıkla silinir.</p><div id="expBox"></div></div></div>
   <div class="sec"><div class="hd"><h3>Puanlama nasıl çalışır</h3></div><div class="body" style="font-size:14.5px">
