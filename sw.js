@@ -1,4 +1,4 @@
-const V='stamina-v3';
+const V='stamina-v4';
 const ASSETS=['./','index.html','nar-foods.js','stamina-foods.js','lib/chart.umd.min.js','lib/jspdf.umd.min.js','manifest.webmanifest',
  'icons/apple-touch-icon.png','icons/icon-192.png','icons/icon-512.png',
  'fonts/inter-latin-wght-normal.woff2','fonts/inter-latin-ext-wght-normal.woff2',
