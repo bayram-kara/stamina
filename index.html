@@ -659,6 +659,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:col
 .bkban p{margin:0;flex:1;font-size:14px;line-height:1.35}.bkban p b{display:block}
 .bkban .btn{padding:8px 13px;font-size:14px}
 .bkban .x{border:0;background:none;color:var(--muted);font-size:20px;width:32px;height:32px;cursor:pointer}
+
+/* iOS ana ekran: tam ekran yüksekliği (alttaki siyah şerit düzeltmesi) */
+:root{padding:0!important}
+html{height:100vh}
+body{inset:auto!important;top:0!important;left:0!important;right:0!important;height:100vh!important}
+.overlay,.modal{inset:auto!important;top:0!important;left:0!important;right:0!important;height:100vh!important}
+@supports (height:100lvh){html{height:100lvh}body,.overlay,.modal{height:100lvh!important}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 </style>
