@@ -665,6 +665,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:col
 html{height:var(--appH,100vh)}
 body{inset:auto!important;top:0!important;left:0!important;right:0!important;height:var(--appH,100vh)!important}
 .overlay,.modal{inset:auto!important;top:0!important;left:0!important;right:0!important;height:var(--appH,100vh)!important}
+/* sekme çubuğu: ekranın altına yapışık (v5) */
+nav.tabs{left:0!important;right:0!important;bottom:0!important;max-width:none!important;margin:0!important;border-radius:22px 22px 0 0!important;
+  border-width:1px 0 0!important;padding-bottom:env(safe-area-inset-bottom,0px)!important;background:color-mix(in srgb,var(--card) 88%,transparent)!important}
+.tabs-in{max-width:620px!important;margin:0 auto!important}
+.scroller main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 96px)!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 </style>
@@ -2197,7 +2202,7 @@ ekran: 135</pre></div></div>
     <div class="grid2" style="margin-top:10px"><div class="f f-wide"><label for="br_l">Ad</label><input id="br_l" type="text" placeholder="Kongre"></div><div class="f"><label for="br_s">Başlangıç</label><input id="br_s" type="date"></div><div class="f"><label for="br_e">Bitiş</label><input id="br_e" type="date"></div></div>
     <button class="btn small" id="br_add" style="margin-top:10px">Ara ekle</button><span class="sub" id="br_msg" style="margin-left:8px"></span></div></div>
   <div class="sec"><div class="hd"><h3>Veriler</h3></div><div class="body">
-    <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al. <span class=\'muted\'>Sürüm 4</span>'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
+    <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al. <span class=\'muted\'>Sürüm 5</span>'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
     <div class="row"><button class="btn small" id="exp">Yedek al</button><button class="btn small ghost" id="imp">İçe aktar</button><input type="file" id="impF" style="display:none"></div>
     <div class="row" style="margin-top:10px"><button class="btn small ghost" id="demo">${demoN?'Örnek verileri sil':'75 günlük örnek veri yükle'}</button></div>
     <p class="sub">Örnek veriler analizleri denemen içindir; kendi girdiğin günlerin üzerine yazılmaz ve tek tıkla silinir.</p><div id="expBox"></div></div></div>
