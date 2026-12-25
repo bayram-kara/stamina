@@ -970,7 +970,7 @@ function zOf(k,date,minN=7){const v=getVal(k,date);if(v==null)return null;const 
 const sortedDates=()=>Object.keys(S.days).filter(k=>hasDay(k)).sort();
 
 /* ========== scores ========== */
-let CACHE={};function invalidate(){TW_CACHE=null;CACHE={}}
+let CACHE={};function invalidate(){TW_CACHE=null;NB_C={};CACHE={}}
 function score(date){
   if(CACHE[date])return CACHE[date];
   const res={health:null,dev:null,readiness:null,hc:{},dc:{}};CACHE[date]=res;
@@ -1261,7 +1261,7 @@ tb.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.addnap!=null){d.naps=d.naps||[];d.naps.push({start:'',min:null,type:d.shift==='nobet'?'nobet':d.shift==='post'?'post':'gunduz'});touch(CUR);renderToday();return}
   if(b.dataset.rmnap!=null){d.naps.splice(+b.dataset.rmnap,1);if(!d.naps.length)delete d.naps;touch(CUR);renderToday();return}
   if(b.dataset.add){const k=b.dataset.add;d[k]=Math.round(((num(d[k])||0)+ +b.dataset.n)*100)/100;const inp=$(`#i_${k}`);if(inp)inp.value=d[k];if(k==='caffeine'&&!d.caffeineLast){const n=new Date();d.caffeineLast=pad(n.getHours())+':'+pad(n.getMinutes());const ci=$('#i_caffeineLast');if(ci&&CUR===today())ci.value=d.caffeineLast;else if(CUR!==today())delete d.caffeineLast}touch(CUR);updateTodayStatus();return}
-  const seg=b.closest('[data-seg]');if(seg){const k=seg.dataset.seg;let v=b.dataset.v;if(seg.dataset.bool)v=v==='1';
+  const seg=b.closest('[data-seg]');if(seg){const k=seg.dataset.seg;let v=b.dataset.v;if(k==='shift')nbFreeze();if(seg.dataset.bool)v=v==='1';
     if(d[k]===v&&k!=='shift')delete d[k];else d[k]=v;if(k==='shift'&&v==='none')d[k]='none';
     $$('button',seg).forEach(x=>x.classList.toggle('on',seg.dataset.bool?(d[k]!=null&&x.dataset.v===(d[k]?'1':'0')):x.dataset.v===(d[k]||'none')));touch(CUR);if(k==='shift'){renderToday();return}updateTodayStatus();return}
   const sc=b.closest('[data-scale]');if(sc){const k=sc.dataset.scale;const v=+b.dataset.v;if(d[k]===v)delete d[k];else d[k]=v;$$('button',sc).forEach(x=>x.classList.toggle('on',+x.dataset.v===d[k]));touch(CUR);updateTodayStatus();return}
@@ -1478,14 +1478,34 @@ function nutBreaks(){const a=S.settings.nutBreaks;return Array.isArray(a)?a:[]}
 function nutBreak(dt){return nutBreaks().find(b=>dt>=b.s&&dt<=b.e)||null}
 const MAINT_C={};
 function maintKcal(b){const base=num(S.settings.kcalTarget)||2100;if(num(b.m))return num(b.m);if(MAINT_C[b.s]!=null)return MAINT_C[b.s];const e=tdeeEst(b.s);const v=e&&e.tdee?Math.round(clamp(e.tdee,base+100,base+400)/10)*10:base+300;MAINT_C[b.s]=v;b.m=v;return v}
+/* ---- nöbet eki: hafta içinde dağıtılır, haftalık toplam değişmez; geçmiş günler S.settings.nbAdj içinde sabitlenir ---- */
+const NB_MAXCUT=150;let NB_C={};
+function nbBonus(){const v=num(S.settings.nobetKcal);return Math.max(0,Math.min(500,v==null?200:v))}
+function nbSkip(dt){return isBreak(dt)||!!nutBreak(dt)||dt<S.settings.nbStart}
+/* ws haftasını asof gününden itibaren dağıtır; asof öncesi sabitlenmiş değerleri kullanır */
+function nbSolve(ws,asof){const fz=S.settings.nbAdj||{};const B=nbBonus();const out={};const open=[];let debt=0;
+  for(let i=0;i<7;i++){const dt=addDays(ws,i);if(nbSkip(dt)){out[dt]=0;continue}if(dt<asof){out[dt]=fz[dt]?fz[dt].a:0;debt+=out[dt]}else open.push(dt)}
+  const on=open.filter(isNobet),off=open.filter(dt=>!isNobet(dt));const K=on.length,M=off.length;let b=B,cut=M?(K*B+debt)/M:0;
+  if(M&&cut>NB_MAXCUT)cut=NB_MAXCUT;else if(M&&cut<-NB_MAXCUT)cut=-NB_MAXCUT;
+  if(K&&(!M||cut===NB_MAXCUT))b=Math.max(0,Math.min(B,(M*cut-debt)/K));
+  on.forEach(dt=>out[dt]=b);off.forEach(dt=>out[dt]=cut?-cut:0);return out}
+/* Dünü ve öncesini sabitler. Plan değişmeden önce de çağrılır. */
+function nbFreeze(){if(!S.training)return;const st=S.settings,t=today();let ch=false;if(!st.nbStart){st.nbStart=t;ch=true}const fz=st.nbAdj=st.nbAdj||{};
+  const ws=weekStart(t);const done=Object.keys(fz).sort().pop();let dt=done?addDays(done,1):st.nbStart;
+  for(;dt<t;dt=addDays(dt,1)){fz[dt]={n:isNobet(dt)?1:0,a:nbSkip(dt)?0:nbSolve(weekStart(dt),dt)[dt]};ch=true}
+  /* bu haftanın geçmiş bir günü sonradan nöbet yapılır ya da nöbetten çıkarılırsa yalnızca o gün düzelir */
+  for(let d=ws;d<t;d=addDays(d,1)){const n=isNobet(d)?1:0;if(fz[d]&&fz[d].n!==n){fz[d]={n,a:n?nbBonus():0};ch=true}}
+  if(ch){NB_C={};dirtyProfile=true;scheduleSave()}}
+function nbAdj(dt){if(!S.training)return 0;const t=today(),ws=weekStart(dt),key=ws+t;if(!NB_C[key]){nbFreeze();NB_C[key]=nbSolve(ws,t)}return NB_C[key][dt]||0}
 function kcalInfo(dt){const base=num(S.settings.kcalTarget)||2100;const nbk=nutBreak(dt);if(nbk&&!isBreak(dt))return{base,ref:0,bonus:0,target:maintKcal(nbk),items:[],mola:nbk};if(!S.training||isBreak(dt))return{base,ref:0,bonus:0,target:base,items:[]};const t=TR();const pl=t.plan||{};
   const ref=injuryOn(dt)?0:((num(pl.fitness)||0)*typicalBonus('fitness',dt)+(num(pl.boks)||0)*typicalBonus('boks',dt)+(num(pl.halisaha)||0)*typicalBonus('halisaha',dt))/7;
   const w=lastWeight(dt,60);const kg=w&&w.v;const acts=((S.days[dt]||{}).activities||[]).filter(a=>!a._new);const items=[];
   acts.forEach(a=>{if(a.type==='fitness'&&a.live&&!num(a.min))items.push({type:a.type,b:typicalBonus('fitness',dt),planned:true});else if(num(a.min))items.push({type:a.type,b:sessBonus(a,kg)})});
   if(dt>=today()){const m=new Set((t.marks||{})[dt]||[]);['boks','halisaha','fitness'].forEach(k=>{if(k==='boks'&&boksPaused(dt))return;if(k==='fitness'&&fitPaused(dt))return;if(m.has(k)&&!acts.some(a=>a.type===k))items.push({type:k,b:typicalBonus(k,dt),planned:true})})}
-  const bonus=items.reduce((s,x)=>s+x.b,0);return{base,ref,bonus,items,target:Math.round((base-ref+bonus)/10)*10}}
-function kcalNote(dt){const k=kcalInfo(dt);if(k.mola)return`Beslenme molası: bakım kalorisi ~${fx(k.target,0)} kcal (temel ${fx(k.base,0)}), protein ve lif hedefi aynı`;if(!k.ref&&!k.items.length)return'';const diff=k.target-k.base;
-  return k.items.length?`${k.items.map(x=>actName(x.type)+(x.planned?' (planlı)':'')).join(' + ')} günü: temel ${fx(k.base,0)} ${diff>=0?'+':'−'} ${fx(Math.abs(diff),0)}`:`Dinlenme günü: temel ${fx(k.base,0)} − ${fx(k.base-k.target,0)}`}
+  const bonus=items.reduce((s,x)=>s+x.b,0);const nb=nbAdj(dt);return{base,ref,bonus,items,nb,nobet:isNobet(dt),target:Math.round((base-ref+bonus+nb)/10)*10}}
+function kcalNote(dt){const k=kcalInfo(dt);if(k.mola)return`Beslenme molası: bakım kalorisi ~${fx(k.target,0)} kcal (temel ${fx(k.base,0)}), protein ve lif hedefi aynı`;const diff=k.target-k.base;const nb=Math.round((k.nb||0)/10)*10;if(!k.ref&&!k.items.length&&!k.nobet&&!nb)return'';
+  const names=[...k.items.map(x=>actName(x.type)+(x.planned?' (planlı)':'')),...(k.nobet?['Nöbet']:[])];const d=`temel ${fx(k.base,0)} ${diff>=0?'+':'−'} ${fx(Math.abs(diff),0)}`;
+  return`${names.length?names.join(' + ')+' günü':'Dinlenme günü'}: ${d}${nb?` (nöbet ${k.nobet?'eki':'payı'} ${nb>0?'+':'−'}${fx(Math.abs(nb),0)})`:''}`}
 function mealTotals(d){const t={kcal:0,p:0,c:0,f:0,fib:0,fibMiss:0,n:0,secs:0};if(!d||!d.meals)return t;MEALS.forEach(([k])=>{const a=d.meals[k]||[];if(a.length)t.secs++;a.forEach(x=>{t.kcal+=num(x.kcal)||0;t.p+=num(x.p)||0;t.c+=num(x.c)||0;t.f+=num(x.f)||0;if(x.fib!=null)t.fib+=num(x.fib)||0;else if(!String(x.id||'').startsWith('alc_'))t.fibMiss++;t.n++})});return t}
 function mealChanged(d,date){const t=mealTotals(d);if(!t.n&&d.meals)delete d.meals;const real=d.meals?MEALS.some(([k])=>(d.meals[k]||[]).some(x=>!String(x.id||'').startsWith('alc_'))):false;
   if(real){d.protein=Math.round(t.p);d.proteinAuto=true}else if(d.proteinAuto){delete d.protein;delete d.proteinAuto}syncAlc(d);touch(date)}
@@ -1699,7 +1719,7 @@ function molaForm(){let days=3,start=CUR>=today()?CUR:today();const draw=()=>{co
   $('#mlOk').onclick=()=>{const e=addDays(start,days-1);const arr=nutBreaks().filter(b=>b.e<start||b.s>e);arr.push({s:start,e,note:$('#mlN').value.trim(),m:maintKcal({s:start})});arr.sort((a,b)=>a.s.localeCompare(b.s));S.settings.nutBreaks=arr;markProfile();closeModal();renderMeals();toast('Beslenme molası başladı')}};draw()}
 document.addEventListener('click',e=>{const b=e.target.closest('#molaNew,#molaEnd');if(!b)return;if(b.id==='molaNew'){molaForm();return}
   askOk('Mola bugün bitsin mi? Yarından itibaren normal hedeflere dönülür.',()=>{const m=nutBreak(CUR);if(m){m.e=today()<m.s?m.s:today();S.settings.nutBreaks=[...nutBreaks()];markProfile();renderMeals()}},'Bitir')});
-function renderMeals(){const el=$('#tab-ogun');const futPlan=CUR>today()?`<div class="note" style="--c:var(--violet);margin-bottom:12px"><b>${CUR===addDays(today(),1)?'Yarının':esc(fmtLong(CUR))+' gününün'} öğünlerini planlıyorsun</b><span class="sub" style="display:block;margin:2px 0 0">Girdiklerin o günün kaydı olur; gün gelince değiştirmen ya da silmen yeterli. Kalori hedefi, o güne planladığın antrenmanlara göre hesaplanıyor.</span></div>`:'';const d=S.days[CUR]||{};const t=mealTotals(d);const T=nutT(CUR);const w=lastWeight(CUR,30);const burn=burnedKcal(d,CUR);const kp=T.kcal?t.kcal/T.kcal*100:0;
+function renderMeals(){const el=$('#tab-ogun');const futPlan=CUR>today()?`<div class="note" style="--c:var(--violet);margin-bottom:12px"><b>${CUR===addDays(today(),1)?'Yarının':esc(fmtLong(CUR))+' gününün'} öğünlerini planlıyorsun</b><span class="sub" style="display:block;margin:2px 0 0">Girdiklerin o günün kaydı olur; gün gelince değiştirmen ya da silmen yeterli. Kalori hedefi, planladığın antrenmanlara ve nöbetlere göre hesaplanıyor.</span></div>`:'';const d=S.days[CUR]||{};const t=mealTotals(d);const T=nutT(CUR);const w=lastWeight(CUR,30);const burn=burnedKcal(d,CUR);const kp=T.kcal?t.kcal/T.kcal*100:0;
   const bar=(l,v,tg,c)=>`<div class="mbar"><span>${l}</span><div class="bar" style="--c:var(${c})"><i style="width:${clamp(tg?v/tg*100:0)}%"></i></div><span class="v">${fx(v,0)} / ${fx(tg,0)} g</span></div>`;
   let h=`<div class="sec"><div class="body" style="padding-top:14px"><div class="row" style="gap:14px;align-items:center;flex-wrap:nowrap">${ringSVG(Math.round(kp),t.kcal>T.kcal*1.1?'var(--red)':'var(--green)')}
     <div><div class="num" style="font-size:30px;line-height:1">${fx(t.kcal,0)} <span class="muted" style="font-size:17px">/ ${fx(T.kcal,0)} kcal</span></div><div class="sub" style="margin:4px 0 0">${t.kcal<=T.kcal?`Kalan ${fx(T.kcal-t.kcal,0)} kcal`:`Hedefin ${fx(t.kcal-T.kcal,0)} kcal üstünde`}${burn?`. Aktiviteyle ~${fx(burn,0)} kcal harcandı`:''}</div>${kcalNote(CUR)?`<div class="sub" style="margin:2px 0 0">${esc(kcalNote(CUR))}</div>`:''}</div></div>
@@ -1727,7 +1747,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-mpanel]');
   sec.querySelectorAll('[data-mpanel]').forEach(x=>x.classList.toggle('on',x.dataset.mpanel===MPANEL[k]));sec.querySelectorAll('.mpanel').forEach(x=>x.classList.toggle('open',x.dataset.mp===MPANEL[k]))});
 let WEEKVIEW='kcal';
 function weekHTML(){const T=nutT().kcal,FLOOR=1600,CAP=300;const Td=dt=>nutT(dt).kcal;const ws=weekStart(CUR);const days=Array.from({length:7},(_,i)=>addDays(ws,i));const lab=['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'];
-  const info=days.map(dt=>{const x=S.days[dt];const t=mealTotals(x);const logged=t.secs>=2;return{brk:isBreak(dt),dt,kcal:logged||dt===CUR?t.kcal:null,logged,future:dt>CUR,today:dt===CUR,hard:!!(x&&((x.activities||[]).some(a=>a.type==='boks')||x.shift==='nobet'))}});
+  const info=days.map(dt=>{const x=S.days[dt];const t=mealTotals(x);const logged=t.secs>=2;return{brk:isBreak(dt),dt,kcal:logged||dt===CUR?t.kcal:null,logged,future:dt>CUR,today:dt===CUR,hard:!!(x&&((x.activities||[]).some(a=>a.type==='boks')))||isNobet(dt)}});
   const past=info.filter(i=>i.dt<CUR&&!i.brk);const pl=past.filter(i=>i.logged);const missing=past.length-pl.length;
   const excess=pl.reduce((s,i)=>s+(i.kcal-Td(i.dt)),0);const rem=info.filter(i=>i.dt>=CUR&&!i.brk);const nb=info.filter(i=>!i.brk).length;const elig=rem.filter(i=>!(i.today&&i.hard));const eligN=elig.length;
   let per=eligN?excess/eligN:0;const capped=Math.max(-CAP,Math.min(CAP,per));const recOf=dt=>Math.max(FLOOR,Math.round((Td(dt)-capped)/10)*10);const rec=eligN?Math.round(avg(elig.map(i=>recOf(i.dt)))):T;const covered=Math.round(elig.reduce((s,i)=>s+Td(i.dt)-recOf(i.dt),0));const left=Math.round(excess-covered);
@@ -1753,7 +1773,7 @@ function weekHTML(){const T=nutT().kcal,FLOOR=1600,CAP=300;const Td=dt=>nutT(dt)
   else if(excess>0)msg=`<p style="margin:6px 0 0">Bu hafta şimdiye kadar hedefin <b>${fx(excess,0)} kcal</b> üstündesin. Kalan ${eligN} günde günlük hedefinden <b class="num">~${fx(Math.round(covered/Math.max(1,eligN)),0)} kcal</b> az ye (ortalama ~${fx(rec,0)} kcal)${left>50?`; kalan ${fx(left,0)} kcal'i telafi etmeye gerek yok, normal düzene dön.`:'.'}</p><p class="sub">Telafi günlük en fazla 300 kcal, alt sınır 1.600 kcal. Proteini azaltma; farkı karbonhidrat ve yağdan kapat. Boks ve nöbet günlerinde telafi yapma.</p>`;
   else msg=`<p style="margin:6px 0 0">Bu hafta şimdiye kadar hedefin <b>${fx(-excess,0)} kcal</b> altındasın. Kalan günlerde açığı kapatmaya çalışma; özellikle boks günlerinde hedefinde ye ve proteini tamamla.</p>`;
   return`<div class="sec"><div class="hd"><h3>Bu hafta</h3><span class="hint">${fmtShort(ws)} – ${fmtShort(addDays(ws,6))}</span><div class="seg" style="margin-left:auto"><button data-wv="kcal" class="on">Kalori</button><button data-wv="protein">Protein</button></div></div><div class="body">${svg}
-    <p class="sub" style="margin:0 0 4px">Her çubuktaki yatay çizgi o günün hedefi; spor günlerinde yükselir, dinlenme günlerinde düşer.</p><p class="sub" style="margin:6px 0 0">Haftalık hedef ${fx(info.filter(i=>!i.brk).reduce((s,i)=>s+Td(i.dt),0),0)} kcal${nb<7?` (${7-nb} ara günü hariç)`:''}, şu ana kadar ${fx(consumed,0)} kcal.${last7.length?` Son 7 günün ortalaması ${fx(avg(last7.map(t=>t.kcal)),0)} kcal, protein ${fx(avg(last7.map(t=>t.p)),0)} g (${last7.length} kayıtlı gün).`:''}${missing?` Kaydı olmayan ${missing} gün hesaba katılmadı.`:''}</p>${msg}</div></div>`}
+    <p class="sub" style="margin:0 0 4px">Her çubuktaki yatay çizgi o günün hedefi; spor ve nöbet günlerinde yükselir, diğer günlerde düşer.</p><p class="sub" style="margin:6px 0 0">Haftalık hedef ${fx(info.filter(i=>!i.brk).reduce((s,i)=>s+Td(i.dt),0),0)} kcal${nb<7?` (${7-nb} ara günü hariç)`:''}, şu ana kadar ${fx(consumed,0)} kcal.${last7.length?` Son 7 günün ortalaması ${fx(avg(last7.map(t=>t.kcal)),0)} kcal, protein ${fx(avg(last7.map(t=>t.p)),0)} g (${last7.length} kayıtlı gün).`:''}${missing?` Kaydı olmayan ${missing} gün hesaba katılmadı.`:''}</p>${msg}</div></div>`}
 function tdeeEst(date){const ks=[];for(let i=1,n=0;i<=42&&n<28;i++){const dt=addDays(date,-i);if(isBreak(dt)||nutBreak(dt))continue;n++;const t=mealTotals(S.days[dt]);if(t.secs>=3)ks.push(t.kcal)}if(ks.length<14)return{need:14-ks.length};const wt=weightTrend(date,28);if(!wt)return{needW:true,n:ks.length};const ak=avg(ks);return{tdee:ak-wt.slope*7700,avgK:ak,wk:wt.slope*7,n:ks.length}}
 function tdeeHTML(){const e=tdeeEst(today());let b;if(e.need)b=`<p class="sub" style="margin:0">Gerçek günlük harcamanı hesaplamak için en az 3 öğünün girildiği 14 gün gerekiyor; ${e.need} gün kaldı. Bu sürede haftada en az 2 kez tartıl.</p>`;
   else if(e.needW)b='<p class="sub" style="margin:0">Hesap için son 4 haftada, en az 2 haftaya yayılmış 3 kilo ölçümü gerekiyor.</p>';
@@ -2188,10 +2208,11 @@ function renderSettings(){const s=S.settings;const el=$('#tab-ayar');const demoN
   <div class="sec"><div class="hd"><h3>Beslenme hedefleri</h3></div><div class="body"><div class="grid2">
     <div class="f"><label for="s_kc">Temel kalori <em>kcal</em></label><input id="s_kc" data-s="kcalTarget" type="number" inputmode="numeric" value="${s.kcalTarget??''}"></div><div class="f"><label for="s_fib">Lif hedefi <em>g/gün</em></label><input id="s_fib" data-s="fiberTarget" type="number" inputmode="numeric" placeholder="30" value="${s.fiberTarget??''}"></div>
     <div class="f"><label for="s_sp">Antrenman eki <em>% harcama</em></label><input id="s_sp" data-s="sportKcalPct" type="number" inputmode="numeric" value="${s.sportKcalPct??35}"></div>
+    <div class="f"><label for="s_nb">Nöbet eki <em>kcal</em></label><input id="s_nb" data-s="nobetKcal" type="number" inputmode="numeric" value="${s.nobetKcal??200}"></div>
     <div class="f"><label for="s_pr">Protein <em>g</em></label><input id="s_pr" data-goalprotein type="number" inputmode="numeric" value="${tgt('protein',120)}"></div>
     <div class="f"><label for="s_ft">Yağ <em>g</em></label><input id="s_ft" data-s="fatTarget" type="number" inputmode="numeric" value="${s.fatTarget??''}"></div>
     <div class="f"><label>Karbonhidrat</label><div class="sub" style="margin:8px 0 0">${fx(nutT().carb,0)} g (kalan kaloriden)</div></div></div>
-    <p class="sub">Temel kalori, haftalık spor hedefini tutturduğun bir haftanın günlük ortalamasıdır. Spor günlerinde seansın tahmini harcamasının girilen yüzdesi (en fazla 400 kcal) eklenir; haftalık hedefteki seansların ortalama eki her günden düşülür. Hedeflenenden az spor yaparsan haftalık toplam azalır, fazla yaparsan artar. Fark karbonhidrattan karşılanır.</p><p class="sub">Protein, Hedefler sekmesindeki protein hedefiyle aynıdır. Boks ve yağ kaybı için kilogram başına 1,6–2 g önerilir (senin için ~120–145 g).</p></div></div>
+    <p class="sub">Temel kalori, haftalık spor hedefini tutturduğun bir haftanın günlük ortalamasıdır. Spor günlerinde seansın tahmini harcamasının girilen yüzdesi (en fazla 400 kcal) eklenir; haftalık hedefteki seansların ortalama eki her günden düşülür. Hedeflenenden az spor yaparsan haftalık toplam azalır, fazla yaparsan artar. Fark karbonhidrattan karşılanır.</p><p class="sub">Nöbet eki, nöbet günlerine eklenir ve aynı haftanın nöbetsiz günlerinden eşit düşülür (gün başına en fazla 150 kcal); haftalık toplam değişmez. Düşülecek yeterli gün kalmadıysa ek küçülür. Plan hafta ortasında değişirse yalnızca bugün ve sonrası yeniden hesaplanır. Kapatmak için 0 yaz.</p><p class="sub">Protein, Hedefler sekmesindeki protein hedefiyle aynıdır. Boks ve yağ kaybı için kilogram başına 1,6–2 g önerilir (senin için ~120–145 g).</p></div></div>
   <div class="sec"><div class="hd"><h3>iPhone Kestirmesi</h3></div><div class="body"><p style="margin:0">Kestirmeler uygulamasında "Sağlık Örneklerini Bul" eylemleriyle günün adım, mesafe, kat, yürüme hızı, adım uzunluğu ve asimetri değerlerini al; bunları aşağıdaki biçimde bir metinde birleştirip panoya kopyala. Sonra Bugün > iPhone verileri > Kestirmeden yapıştır.</p>
     <pre style="background:var(--paper);padding:10px;border-radius:8px;font-size:13px;overflow-x:auto;margin:10px 0 0">adim: 8421
 mesafe: 6,2
@@ -2216,7 +2237,7 @@ ekran: 135</pre></div></div>
     <p><b>Hazırlık</b>: uyku ve toparlanma ile dünkü nöbet ve antrenman yükünün birleşimi. Gün türünü (normal, nöbet, nöbet sonrası, izin) Bugün sekmesinin en üstünden seçersin.</p>
     <p style="margin-bottom:0">Kişisel karşılaştırmalar son 28 günü referans alır; eksik bileşenler puandan çıkarılır, ağırlıklar kalanlara dağıtılır.</p></div></div>`;
   const gp=$('[data-goalprotein]',el);if(gp)gp.onchange=()=>{const g=goalByLink('protein');const v=num(gp.value);if(g&&v){g.target=v;markProfile();renderSettings()}};
-  $$('[data-s]',el).forEach(i=>i.onchange=()=>{const k=i.dataset.s;s[k]=['sex','theme','caffeineCutoff'].includes(k)?i.value:num(i.value);markProfile();if(k==='theme')applyTheme();if(['kcalTarget','fatTarget','sportKcalPct'].includes(k)){invalidate();renderSettings()}});
+  $$('[data-s]',el).forEach(i=>i.onchange=()=>{const k=i.dataset.s;if(k==='nobetKcal')nbFreeze();s[k]=['sex','theme','caffeineCutoff'].includes(k)?i.value:num(i.value);markProfile();if(k==='theme')applyTheme();if(['kcalTarget','fatTarget','sportKcalPct','nobetKcal'].includes(k)){invalidate();renderSettings()}});
   $('#br_add').onclick=()=>{const s=$('#br_s').value,e=$('#br_e').value||s,l=$('#br_l').value.trim()||'Ara';if(!s){$('#br_msg').textContent='Başlangıç tarihini seç.';return}if(e<s){$('#br_msg').textContent='Bitiş, başlangıçtan önce olamaz.';return}S.breaks=S.breaks||[];S.breaks.push({id:'br_'+uid(),start:s,end:e,label:l});markProfile();renderSettings()};
   $$('[data-delbreak]',el).forEach(b=>b.onclick=()=>{S.breaks=(S.breaks||[]).filter(x=>x.id!==b.dataset.delbreak);markProfile();renderSettings()});
   $('#exp').onclick=exportData;$('#imp').onclick=()=>$('#impF').click();$('#impF').onchange=importData;$('#demo').onclick=()=>{demoN?removeDemo():genDemo();renderSettings()}}
@@ -2606,7 +2627,7 @@ tsp.addEventListener('click',e=>{const b=e.target.closest('button');const row=e.
   if(b.dataset.start){startSession(b.dataset.start,b.dataset.prog);return}
   if(b.dataset.other!=null){openModal(`<h2>Aktivite seç</h2><div class="drinks">${ACTS.filter(([k])=>!['fitness','boks'].includes(k)).map(([k,l])=>`<button class="drink" data-ot="${k}"><b>${l}</b></button>`).join('')}</div><button class="btn ghost small" id="otX" style="margin-top:10px">Vazgeç</button>`);$('#otX').onclick=closeModal;$('#modalBody').querySelector('.drinks').onclick=ev=>{const x=ev.target.closest('[data-ot]');if(x){closeModal();startSession(x.dataset.ot)}};return}
   if(b.dataset.pw){PLAN_OFF=Math.max(0,Math.min(3,PLAN_OFF+(+b.dataset.pw)));renderSport();return}
-  if(b.dataset.mk){const t=TR();const [k,ty]=b.dataset.mk.split('|');const m=new Set(t.marks[k]||[]);m.has(ty)?m.delete(ty):m.add(ty);if(m.size)t.marks[k]=[...m];else delete t.marks[k];Object.keys(t.marks).forEach(x=>{if(x<addDays(today(),-60))delete t.marks[x]});markProfile();invalidate();renderSport();return}
+  if(b.dataset.mk){nbFreeze();const t=TR();const [k,ty]=b.dataset.mk.split('|');const m=new Set(t.marks[k]||[]);m.has(ty)?m.delete(ty):m.add(ty);if(m.size)t.marks[k]=[...m];else delete t.marks[k];Object.keys(t.marks).forEach(x=>{if(x<addDays(today(),-60))delete t.marks[x]});markProfile();invalidate();renderSport();return}
   if(b.closest('#bpDay')){const d=D(CUR);d.backPain=+b.dataset.v;touch(CUR);renderSport();return}
   if(b.closest('#nxP')){const box=b.closest('#nxP');box.dataset.v=b.dataset.v;$$('button',box).forEach(x=>x.classList.toggle('on',x===b));return}
   if(b.closest('#nxT')){const box=$('#nxP');const a=S.days[box.dataset.dt].activities[+box.dataset.ix];if(b.dataset.t==='skip')a.next={skipped:true};else{if(box.dataset.v==null){toast('Önce ağrı puanını seç.');return}a.next={pain:+box.dataset.v,trend:b.dataset.t};const d=D(today());if(d.backPain==null)d.backPain=+box.dataset.v;touch(today())}touch(box.dataset.dt);if(a.next.trend==='worse')toast('Kötüleşme kaydedildi. Bugün ağrıyı artıran hareketleri hafiflet; sürerse hekime/fizyoterapiste danış.');renderSport();return}
