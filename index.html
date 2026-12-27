@@ -970,7 +970,7 @@ function zOf(k,date,minN=7){const v=getVal(k,date);if(v==null)return null;const 
 const sortedDates=()=>Object.keys(S.days).filter(k=>hasDay(k)).sort();
 
 /* ========== scores ========== */
-let CACHE={};function invalidate(){TW_CACHE=null;NB_C={};CACHE={}}
+let CACHE={};function invalidate(){TW_CACHE=null;EF_C={};SH_C={};NB_C={};CACHE={}}
 function score(date){
   if(CACHE[date])return CACHE[date];
   const res={health:null,dev:null,readiness:null,hc:{},dc:{}};CACHE[date]=res;
@@ -1006,12 +1006,13 @@ function score(date){
   res.hc.nutrition=wavg(np);
   // body
   const bp=[];const wt=weightTrend(date);
-  if(wt){const tw=num(S.settings.targetWeight),wk=wt.slope*7;
-    if(tw!=null){if(Math.abs(wt.now-tw)<=1)bp.push([90,.6]);else{const prog=tw<wt.now?-wk:wk;bp.push([clamp(60+prog*80),.6])}}
+  const gm=modeAt(date);if(wt){const tw=num(S.settings.targetWeight),wk=wt.slope*7;
+    if(gm!=='cut'){const pr=phaseRate(date);if(pr){const q=pr.slope*7/pr.now*100;bp.push([gm==='maint'?ramp(Math.abs(q),1,.25):ramp(Math.abs(q-.2),.8,.2),.6])}}
+    else if(tw!=null){if(Math.abs(wt.now-tw)<=1)bp.push([90,.6]);else{const prog=tw<wt.now?-wk:wk;bp.push([clamp(60+prog*80),.6])}}
     else bp.push([clamp(100-Math.abs(wk)*60),.6])}
   const lm=lastMeasure(date,14);const H=+S.settings.height;const tbf=num(S.settings.targetBF);const bfNow=lm.waist!=null?navyBF(date):null;
-  if(tbf!=null&&bfNow!=null){const bt=bfTrend(date);let v;if(Math.abs(bfNow-tbf)<=1)v=95;else if(bt){const prog=(tbf<bfNow?-bt.slope:bt.slope)*7;v=clamp(60+prog*100)}else v=ramp(bfNow,tbf+12,tbf);
-    bp.push([v,.5]);if(bp.length>1)bp[0][1]=.2;if(H)bp.push([ramp(lm.waist/H,.62,.48),.3])}
+  if(tbf!=null&&bfNow!=null){const bt=bfTrend(date);let v;if(Math.abs(bfNow-tbf)<=1)v=95;else if(gm!=='cut')v=bt?clamp(80-Math.max(0,bt.slope*7)*100):null;else if(bt){const prog=(tbf<bfNow?-bt.slope:bt.slope)*7;v=clamp(60+prog*100)}else v=ramp(bfNow,tbf+12,tbf);
+    if(v!=null){bp.push([v,.5]);if(bp.length>1)bp[0][1]=.2}if(H)bp.push([ramp(lm.waist/H,.62,.48),.3])}
   else if(lm.waist!=null&&H)bp.push([ramp(lm.waist/H,.62,.48),.4]);
   res.hc.body=wavg(bp);
   const hw={sleep:30,recovery:10,activity:25,nutrition:20,body:15};
@@ -1465,7 +1466,7 @@ function dietQuality(d,date){const t=mealTotals(d);if(!t.n||!(date<today()||t.se
   const pr=cnt('islenmis'),sg=cnt('seker'),fr=cnt('kizartma');if(pr){s-=Math.min(30,pr*10);why.push(['−',`${pr} işlenmiş gıda`])}if(sg){s-=Math.min(30,sg*10);why.push(['−',`${sg} eklenmiş şekerli`])}if(fr){s-=Math.min(24,fr*8);why.push(['−',`${fr} kızartma`])}
   return{score:clamp(Math.round(s)),why}}
 const MEALS=[['kahvalti','Kahvaltı'],['ogle','Öğle'],['aksam','Akşam'],['ara','Ara öğün']];
-function nutT(dt){const base=num(S.settings.kcalTarget)||2100;const k=dt?kcalInfo(dt).target:base,p=tgt('protein',120),f=num(S.settings.fatTarget)||60;return{kcal:k,base,p,fat:f,carb:Math.max(0,(k-p*4-f*9)/4),fib:num(S.settings.fiberTarget)||30}}
+function nutT(dt){const base=baseAt(dt);const k=dt?kcalInfo(dt).target:base,p=tgt('protein',120),f=num(S.settings.fatTarget)||60;return{kcal:k,base,p,fat:f,carb:Math.max(0,(k-p*4-f*9)/4),fib:num(S.settings.fiberTarget)||30}}
 const SESS_DEF={boks:[60,7],fitness:[50,7],halisaha:[60,7]};
 function sportPct(){const v=num(S.settings.sportKcalPct);return(v==null?35:v)/100}
 function netKcal(a,kg){const m=num(a.min)||0;return Math.max(0,actKcal(a,kg)-(kg||72)*m/60)}
@@ -1477,7 +1478,7 @@ function typicalBonus(type,dt){const w=lastWeight(dt,60);const kg=w&&w.v;const v
 function nutBreaks(){const a=S.settings.nutBreaks;return Array.isArray(a)?a:[]}
 function nutBreak(dt){return nutBreaks().find(b=>dt>=b.s&&dt<=b.e)||null}
 const MAINT_C={};
-function maintKcal(b){const base=num(S.settings.kcalTarget)||2100;if(num(b.m))return num(b.m);if(MAINT_C[b.s]!=null)return MAINT_C[b.s];const e=tdeeEst(b.s);const v=e&&e.tdee?Math.round(clamp(e.tdee,base+100,base+400)/10)*10:base+300;MAINT_C[b.s]=v;b.m=v;return v}
+function maintKcal(b){const base=num(S.settings.kcalTarget)||2100;if(num(b.m))return num(b.m);if(MAINT_C[b.s]!=null)return MAINT_C[b.s];const e=tdeeEst(b.s);const cut=modeAt(b.s)==='cut';const v=e&&e.tdee?Math.round(clamp(e.tdee,cut?base+100:base,base+(cut?500:200))/10)*10:base+(cut?300:0);MAINT_C[b.s]=v;b.m=v;return v}
 /* ---- nöbet eki: hafta içinde dağıtılır, haftalık toplam değişmez; geçmiş günler S.settings.nbAdj içinde sabitlenir ---- */
 const NB_MAXCUT=150;let NB_C={};
 function nbBonus(){const v=num(S.settings.nobetKcal);return Math.max(0,Math.min(500,v==null?200:v))}
@@ -1497,7 +1498,7 @@ function nbFreeze(){if(!S.training)return;const st=S.settings,t=today();let ch=f
   for(let d=ws;d<t;d=addDays(d,1)){const n=isNobet(d)?1:0;if(fz[d]&&fz[d].n!==n){fz[d]={n,a:n?nbBonus():0};ch=true}}
   if(ch){NB_C={};dirtyProfile=true;scheduleSave()}}
 function nbAdj(dt){if(!S.training)return 0;const t=today(),ws=weekStart(dt),key=ws+t;if(!NB_C[key]){nbFreeze();NB_C[key]=nbSolve(ws,t)}return NB_C[key][dt]||0}
-function kcalInfo(dt){const base=num(S.settings.kcalTarget)||2100;const nbk=nutBreak(dt);if(nbk&&!isBreak(dt))return{base,ref:0,bonus:0,target:maintKcal(nbk),items:[],mola:nbk};if(!S.training||isBreak(dt))return{base,ref:0,bonus:0,target:base,items:[]};const t=TR();const pl=t.plan||{};
+function kcalInfo(dt){const base=baseAt(dt);const nbk=nutBreak(dt);if(nbk&&!isBreak(dt))return{base,ref:0,bonus:0,target:maintKcal(nbk),items:[],mola:nbk};if(!S.training||isBreak(dt))return{base,ref:0,bonus:0,target:base,items:[]};const t=TR();const pl=t.plan||{};
   const ref=injuryOn(dt)?0:((num(pl.fitness)||0)*typicalBonus('fitness',dt)+(num(pl.boks)||0)*typicalBonus('boks',dt)+(num(pl.halisaha)||0)*typicalBonus('halisaha',dt))/7;
   const w=lastWeight(dt,60);const kg=w&&w.v;const acts=((S.days[dt]||{}).activities||[]).filter(a=>!a._new);const items=[];
   acts.forEach(a=>{if(a.type==='fitness'&&a.live&&!num(a.min))items.push({type:a.type,b:typicalBonus('fitness',dt),planned:true});else if(num(a.min))items.push({type:a.type,b:sessBonus(a,kg)})});
@@ -1770,15 +1771,71 @@ function weekHTML(){const T=nutT().kcal,FLOOR=1600,CAP=300;const Td=dt=>nutT(dt)
     return`<div class="sec"><div class="hd"><h3>Bu hafta</h3><span class="hint">${fmtShort(ws)} – ${fmtShort(addDays(ws,6))}</span><div class="seg" style="margin-left:auto"><button data-wv="kcal">Kalori</button><button data-wv="protein" class="on">Protein</button></div></div><div class="body">${svg}
       <p style="margin:6px 0 0">${pd.length?`Bu hafta tamamlanan ${pd.length} günün <b>${hit}</b> gününde protein hedefini (${fx(PT,0)} g) tutturdun; ortalama <b class="num">${fx(pAvg,0)} g</b>.`:'Bu hafta henüz tamamlanmış kayıtlı gün yok.'}${info.find(i=>i.today)&&vals[info.findIndex(i=>i.today)]?` Bugün şu ana kadar ${fx(vals[info.findIndex(i=>i.today)].p,0)} g; hedefe ${fx(Math.max(0,PT-vals[info.findIndex(i=>i.today)].p),0)} g kaldı.`:''}</p></div></div>`}
   let msg;if(!pl.length&&!rem.length)msg='';else if(Math.abs(excess)<150)msg=`<p style="margin:6px 0 0">Haftalık hedefle uyumlusun. Kalan günlerde günlük hedeflerinle devam et.</p>`;
+  else if(modeAt(CUR)!=='cut'&&excess<=1500)msg=`<p style="margin:6px 0 0">Bu hafta şimdiye kadar hedefin <b>${fx(Math.abs(excess),0)} kcal</b> ${excess>0?'üstündesin':'altındasın'}. ${MODES[modeAt(CUR)][0]} döneminde ${excess>0?'telafi etmen gerekmiyor; günlük hedefinle devam et.':'eksik kalmak istemezsin; kalan günlerde hedefine ulaşmaya bak.'}</p>`;
   else if(excess>0)msg=`<p style="margin:6px 0 0">Bu hafta şimdiye kadar hedefin <b>${fx(excess,0)} kcal</b> üstündesin. Kalan ${eligN} günde günlük hedefinden <b class="num">~${fx(Math.round(covered/Math.max(1,eligN)),0)} kcal</b> az ye (ortalama ~${fx(rec,0)} kcal)${left>50?`; kalan ${fx(left,0)} kcal'i telafi etmeye gerek yok, normal düzene dön.`:'.'}</p><p class="sub">Telafi günlük en fazla 300 kcal, alt sınır 1.600 kcal. Proteini azaltma; farkı karbonhidrat ve yağdan kapat. Boks ve nöbet günlerinde telafi yapma.</p>`;
   else msg=`<p style="margin:6px 0 0">Bu hafta şimdiye kadar hedefin <b>${fx(-excess,0)} kcal</b> altındasın. Kalan günlerde açığı kapatmaya çalışma; özellikle boks günlerinde hedefinde ye ve proteini tamamla.</p>`;
   return`<div class="sec"><div class="hd"><h3>Bu hafta</h3><span class="hint">${fmtShort(ws)} – ${fmtShort(addDays(ws,6))}</span><div class="seg" style="margin-left:auto"><button data-wv="kcal" class="on">Kalori</button><button data-wv="protein">Protein</button></div></div><div class="body">${svg}
     <p class="sub" style="margin:0 0 4px">Her çubuktaki yatay çizgi o günün hedefi; spor ve nöbet günlerinde yükselir, diğer günlerde düşer.</p><p class="sub" style="margin:6px 0 0">Haftalık hedef ${fx(info.filter(i=>!i.brk).reduce((s,i)=>s+Td(i.dt),0),0)} kcal${nb<7?` (${7-nb} ara günü hariç)`:''}, şu ana kadar ${fx(consumed,0)} kcal.${last7.length?` Son 7 günün ortalaması ${fx(avg(last7.map(t=>t.kcal)),0)} kcal, protein ${fx(avg(last7.map(t=>t.p)),0)} g (${last7.length} kayıtlı gün).`:''}${missing?` Kaydı olmayan ${missing} gün hesaba katılmadı.`:''}</p>${msg}</div></div>`}
-function tdeeEst(date){const ks=[];for(let i=1,n=0;i<=42&&n<28;i++){const dt=addDays(date,-i);if(isBreak(dt)||nutBreak(dt))continue;n++;const t=mealTotals(S.days[dt]);if(t.secs>=3)ks.push(t.kcal)}if(ks.length<14)return{need:14-ks.length};const wt=weightTrend(date,28);if(!wt)return{needW:true,n:ks.length};const ak=avg(ks);return{tdee:ak-wt.slope*7700,avgK:ak,wk:wt.slope*7,n:ks.length}}
+/* ---- hedef geçmişi ve dönem (yağ yakımı / koruma / hafif artış) ---- */
+function kcalHist(){return(S.settings.kcalLog||[]).filter(x=>num(x.from)&&num(x.to)&&x.date).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
+function baseAt(dt){const cur=num(S.settings.kcalTarget)||2100;if(!dt||dt>=today())return cur;const h=kcalHist();if(!h.length)return cur;if(dt<h[0].date)return num(h[0].from);let i=0;while(i+1<h.length&&h[i+1].date<=dt)i++;return i===h.length-1?cur:num(h[i].to)}
+function logKcal(from,to,why,date=today()){if(!from||!to||from===to)return;const a=S.settings.kcalLog||[];const l=a[a.length-1];if(l&&l.date===date&&date===today()){l.to=to;l.why=why;S.settings.kcalLog=l.from===l.to?a.slice(0,-1):[...a]}else S.settings.kcalLog=[...a,{date,from,to,why}].sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0).slice(-60)}
+const MODES={cut:['Yağ yakımı','--green'],maint:['Koruma','--blue'],bulk:['Hafif artış','--violet']};
+function modeSet(dt){const h=(S.settings.phaseLog||[]).filter(x=>x.date<=dt);return h.length?h[h.length-1].mode:'auto'}
+function modeAt(dt=today()){const m=modeSet(dt);if(MODES[m])return m;const e=tdeeEst(today());if(!e.tdee)return'cut';const df=baseAt(dt)-e.tdee;return df<-200?'cut':df>200?'bulk':'maint'}
+function modeTarget(m,t){return Math.round((t+(m==='cut'?-450:m==='bulk'?200:0))/50)*50}
+/* alınan kalorinin belirgin değiştiği gün: hedef kaydından ya da öğün kayıtlarından */
+var EF_C={},SH_C={};
+function intakeShift(date){if(SH_C[date]!==undefined)return SH_C[date];const v=[];for(let i=35;i>=1;i--){const dt=addDays(date,-i);if(isBreak(dt)||nutBreak(dt))continue;const t=mealTotals(S.days[dt]);if(t.secs>=3)v.push({dt,k:t.kcal})}
+  let best=null;const md=a=>avg(a.map(x=>x.k));for(let i=5;i<=v.length-4;i++){const a=v.slice(0,i),b=v.slice(i),ma=md(a),mb=md(b);const ss=a.reduce((s,x)=>s+(x.k-ma)**2,0)+b.reduce((s,x)=>s+(x.k-mb)**2,0);if(!best||ss<best.ss)best={ss,date:v[i].dt,from:ma,to:mb,na:a.length,nb:b.length}}
+  if(best){const se=Math.sqrt(best.ss/Math.max(1,v.length-2)*(1/best.na+1/best.nb));if(Math.abs(best.to-best.from)<250||Math.abs(best.to-best.from)<4*se)best=null}
+  return SH_C[date]=best}
+/* son belirgin kalori değişikliğinden bu yana kaç gün */
+function shiftInfo(date){const h=kcalHist().filter(x=>x.date<=date&&Math.abs(x.to-x.from)>=200);const l=h[h.length-1];const c=intakeShift(date);let r=l?{date:l.date,from:+l.from,to:+l.to}:null;if(c&&(!r||c.date>addDays(r.date,7)))r={date:c.date,from:c.from,to:c.to};return r?{...r,days:Math.round((pd(date)-pd(r.date))/864e5)}:null}
+/* Harcama = enerji dengesi: tartı(i) = başlangıç + (alınan − harcama·i)/7700 + su payı.
+   Su payı (glikojen, su, tuz, sindirim içeriği) alınan kalorinin 3 günlük ortalamasıyla değişir: ön kabul 1000 kcal başına 2 ± 0,8 kg, kendi tartılarınla güncellenir. */
+const WG=2,WG_SD=.8,W_AL=1-Math.exp(-1/3);
+function solveLin(A,b){const n=b.length;const M2=A.map((r,i)=>[...r,b[i]]);for(let i=0;i<n;i++){let p=i;for(let k=i+1;k<n;k++)if(Math.abs(M2[k][i])>Math.abs(M2[p][i]))p=k;if(Math.abs(M2[p][i])<1e-9)return null;[M2[i],M2[p]]=[M2[p],M2[i]];for(let k=0;k<n;k++)if(k!==i){const f=M2[k][i]/M2[i][i];for(let c=i;c<=n;c++)M2[k][c]-=f*M2[i][c]}}return M2.map((r,i)=>r[n]/r[i])}
+function energyFit(date,maxD=42){const full=dt=>{if(isBreak(dt))return null;const t=mealTotals(S.days[dt]);return t.secs>=3?t.kcal:null};
+  let days=[];for(let i=maxD;i>=1;i--)days.push(addDays(date,-i));let K=days.map(full);const f=K.findIndex(v=>v!=null);if(f<0)return null;days=days.slice(f);K=K.slice(f);
+  /* girilmeyen günler: en yakın 6 kayıtlı günün ortalaması */
+  const li=K.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const Kf=K.map((v,i)=>v!=null?v:avg([...li].sort((a,b)=>Math.abs(a-i)-Math.abs(b-i)).slice(0,6).map(j=>K[j])));
+  let sm=avg(li.slice(0,5).map(i=>K[i])),cum=0,seg=0;const s0=sm,rows=[],water={};
+  for(let i=0;i<=days.length;i++){const dt=i<days.length?days[i]:date;if(i&&isBreak(dt)&&!isBreak(days[i-1]))seg++;water[dt]=(sm-s0)/1000;const w=getVal('weight',dt);if(w!=null&&!waterDay(dt))rows.push({i,dt,seg,x:(sm-s0)/1000,y:w-cum/7700});if(i<days.length){cum+=Kf[i];sm+=W_AL*(Kf[i]-sm)}}
+  const base={n:li.length,avgK:avg(li.map(i=>K[i])),nW:rows.length,days:days.length};if(rows.length<3||rows[rows.length-1].i-rows[0].i<14||days.length-rows[rows.length-1].i>14)return base;
+  const sg=[...new Set(rows.map(r=>r.seg))];const p=sg.length+2;const run=sd=>{const A=Array.from({length:p},()=>Array(p).fill(0)),b=Array(p).fill(0);const vec=r=>[...sg.map(q=>q===r.seg?1:0),-r.i/7.7,r.x];
+    rows.forEach(r=>{const v=vec(r);for(let i=0;i<p;i++){b[i]+=v[i]*r.y/sd/sd;for(let j=0;j<p;j++)A[i][j]+=v[i]*v[j]/sd/sd}});A[p-1][p-1]+=1/WG_SD**2;b[p-1]+=WG/WG_SD**2;const be=solveLin(A,b);if(!be)return null;
+    const u=Array(p).fill(0);u[p-2]=1;const c=solveLin(A,u);const rss=rows.reduce((s,r)=>s+(r.y-vec(r).reduce((a,x,i)=>a+x*be[i],0))**2,0);return{E:be[p-2]*1000,g:be[p-1],se:Math.sqrt(Math.max(0,c[p-2]))*1000,sd:Math.sqrt(rss/Math.max(1,rows.length-p+1))}};
+  let r=run(.6);if(!r)return base;r=run(Math.max(.4,r.sd))||r;return{...base,E:r.E,se:r.se,g:r.g,water}}
+function tdeeEst(date){if(EF_C[date])return EF_C[date];const f=energyFit(date);let out;if(!f||f.n<14)out={need:14-(f?f.n:0)};else if(f.E==null)out={needW:true,n:f.n};else if(f.se>350||f.E<1200||f.E>4500)out={needW:true,n:f.n,wide:true};
+  else{const sh=shiftInfo(date);const ks=[];for(let i=1;i<=28&&ks.length<14;i++){const dt=addDays(date,-i);if(sh&&dt<sh.date&&ks.length>=5)break;if(isBreak(dt)||nutBreak(dt))continue;const t=mealTotals(S.days[dt]);if(t.secs>=3)ks.push(t.kcal)}
+    const rk=ks.length>=5?avg(ks):f.avgK;out={tdee:f.E,se:f.se,g:f.g,avgK:f.avgK,recK:rk,recN:ks.length,wk:(rk-f.E)/7700*7,n:f.n,nW:f.nW,shift:sh,water:sh&&sh.days<=28?f.g*(sh.to-sh.from)/1000:0}}
+  return EF_C[date]=out}
+/* tartıdan su payını çıkarılmış eğilim; belirgin değişiklikten sonra yalnızca yeni dönem kullanılır */
+function phaseRate(date){const sh=shiftInfo(date);const f=energyFit(date);const g=f&&f.g!=null?f.g:WG,wt=(f&&f.water)||{};const n=sh&&sh.days<28?sh.days+1:28;const x=[],y=[];
+  for(let i=n-1;i>=0;i--){const dt=addDays(date,-i);if(waterDay(dt))continue;const w=getVal('weight',dt);if(w!=null){x.push(n-1-i);y.push(w-g*(wt[dt]||0))}}
+  if(x.length<3||x[x.length-1]-x[0]<10)return null;const r=linReg(x,y);return r?{slope:r.beta[1],now:r.beta[0]+r.beta[1]*(n-1),n:x.length,span:x[x.length-1]-x[0],since:n<28}:null}
+function modeHTML(){const set=modeSet(today()),m=modeAt();const e=tdeeEst(today());const base=baseAt();const tg=e.tdee?modeTarget(m,e.tdee):null;
+  const desc={cut:'Haftada vücut ağırlığının %0,5–1\'i kadar kayıp hedeflenir.',maint:'Kilonun sabit kalması hedeflenir (haftada ±%0,25). Yağ yakımı önerisi yapılmaz.',bulk:'Haftada %0,1–0,35 artış hedeflenir; fazlası büyük ölçüde yağ olur.'}[m];
+  return`<div class="seg" data-ck="mode" role="group" aria-label="Dönem">${[['auto','Otomatik'],...Object.entries(MODES).map(([k,v])=>[k,v[0]])].map(([k,l])=>`<button data-mode="${k}" class="${set===k?'on':''}" aria-pressed="${set===k}">${l}</button>`).join('')}</div>
+    <p class="sub" style="margin:8px 0 0">${set==='auto'?`Temel hedefin (${fx(base,0)} kcal) ${e.tdee?'harcamanla karşılaştırıldı':'için harcama verisi henüz yetersiz'}: <b>${MODES[m][0]}</b>. `:''}${desc}</p>
+    ${tg&&Math.abs(tg-base)>=100&&set!=='auto'?`<div class="row" style="margin-top:8px"><button class="btn small" data-modek="${tg}">Temel hedefi ${fx(base,0)} → ${fx(tg,0)} kcal yap</button></div>`:''}`}
+/* Ayarlardan elle yapılmış, geçmişe yazılmamış eski değişiklik */
+function pendingShift(){if(S.settings.kcalAsk)return null;const cur=baseAt();const h=kcalHist(),l=h[h.length-1];const c=intakeShift(today());if(!c||(l&&+l.to===cur&&l.date>=addDays(c.date,-10)))return null;const from=l&&+l.to!==cur?+l.to:Math.round(c.from/50)*50;if(Math.abs(cur-from)<200||Math.sign(cur-from)!==Math.sign(c.to-c.from))return null;return{date:c.date,from,to:cur}}
+function pendingHTML(){const q=pendingShift();if(!q)return'';return`<div class="note" style="--c:var(--amber);margin:0 0 12px"><b>Hedefi ne zaman değiştirdin?</b><span class="sub" style="display:block;margin:2px 0 8px">Kayıtlarına göre ${fmtShort(q.date)} civarında ${fx(q.from,0)} → ${fx(q.to,0)} kcal. Onaylarsan önceki günler eski hedefe göre değerlendirilir.</span>
+  <div class="grid2"><div class="f"><label for="pkD">Tarih</label><input id="pkD" type="date" max="${today()}" value="${q.date}"></div><div class="f"><label for="pkF">Önceki hedef <em>kcal</em></label><input id="pkF" type="number" inputmode="numeric" value="${q.from}"></div></div>
+  <div class="row" style="gap:8px;margin-top:10px"><button class="btn small" id="pkOk">Kaydet</button><button class="btn small ghost" id="pkNo">Değiştirmedim</button></div></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-mode],[data-modek],#pkOk,#pkNo');if(!b)return;const re=()=>{if($('#tab-ayar').contains(b))renderSettings();else renderMeals()};
+  if(b.dataset.mode){const t=today();const a=(S.settings.phaseLog||[]).filter(x=>x.date<t);S.settings.phaseLog=[...a,{date:t,mode:b.dataset.mode}].slice(-60);markProfile();re();return}
+  if(b.dataset.modek){setKcalBase(+b.dataset.modek,'Dönem: '+MODES[modeAt()][0]);re();return}
+  if(b.id==='pkNo'){S.settings.kcalAsk=1;markProfile();re();return}
+  const dt=$('#pkD').value,f=num($('#pkF').value);if(!dt||dt>today()||!f){toast('Tarihi ve önceki hedefi gir.');return}logKcal(f,baseAt(),'Elle değişiklik',dt);S.settings.kcalAsk=1;markProfile();re();toast('Hedef geçmişi güncellendi.')});
 function tdeeHTML(){const e=tdeeEst(today());let b;if(e.need)b=`<p class="sub" style="margin:0">Gerçek günlük harcamanı hesaplamak için en az 3 öğünün girildiği 14 gün gerekiyor; ${e.need} gün kaldı. Bu sürede haftada en az 2 kez tartıl.</p>`;
-  else if(e.needW)b='<p class="sub" style="margin:0">Hesap için son 4 haftada, en az 2 haftaya yayılmış 3 kilo ölçümü gerekiyor.</p>';
-  else{const sug=Math.round((e.tdee-500)/50)*50;b=`<p style="margin:0">Son ${e.n} günde ortalama ${fx(e.avgK,0)} kcal yedin, kilon haftada ${sgn(e.wk,2)} kg değişti. Buna göre gerçek günlük harcaman yaklaşık <b class="num">${fx(e.tdee,0)} kcal</b>.</p><p class="sub">Bu, son 4 haftanın ortalamasından hesaplanan kaba bir tahmin; tek başına hedef değiştirmek için kullanılmıyor. Hedefin artırılması ya da azaltılması gerekip gerekmediğini Haftalık değerlendirme gösterir.</p>`}
-  return`<div class="sec"><div class="hd"><h3>Uyarlanan hedef</h3><span class="hint">Kayıtların ve kilo trendinden</span></div><div class="body">${b}</div></div>`}
+  else if(e.needW)b=`<p class="sub" style="margin:0">${e.wide?'Tartılar harcamayı güvenilir biçimde hesaplamaya yetmiyor; haftada 3–4 kez tartılırsan netleşir.':'Hesap için son 6 haftada, en az 2 haftaya yayılmış 3 kilo ölçümü gerekiyor.'}</p>`;
+  else{const sh=e.shift&&e.shift.days<=28?e.shift:null;const df=e.recK-e.tdee;b=`<p style="margin:0">Gerçek günlük harcaman yaklaşık <b class="num">${fx(e.tdee,0)}</b> <span class="muted">± ${fx(Math.max(50,Math.round(e.se/10)*10),0)}</span> kcal. ${sh?`${fmtShort(sh.date)} tarihinden beri`:`Son ${e.recN} kayıtlı günde`} ortalama ${fx(e.recK,0)} kcal yiyorsun; ${Math.abs(df)<=Math.max(120,e.se)?'bu, bakım düzeyinde.':`bu, harcamanın ${fx(Math.abs(df),0)} kcal ${df>0?'üstünde':'altında'}.`}</p>
+    ${sh&&Math.abs(e.water)>=.3?`<div class="note" style="--c:var(--blue);margin-top:10px"><b>Tartıdaki ~${fx(Math.abs(e.water),1)} kg su payı</b><span class="sub" style="display:block;margin:2px 0 0">Kalori ${fx(sh.from,0)} → ${fx(sh.to,0)} değişince glikojen, su ve sindirim içeriği de değişir. Tahmini bir pay; harcama hesabında yağ değişimi sayılmıyor.</span></div>`:''}
+    <p class="sub">Son 6 haftadaki ${e.n} kayıtlı gün ve ${e.nW} tartıdan, kalori değişiklikleri hesaba katılarak bulunur.</p>`}
+  return`<div class="sec"><div class="hd"><h3>Dönem ve harcama</h3><span class="hint">Kayıtların ve tartından</span></div><div class="body">${pendingHTML()}${modeHTML()}<div style="border-top:1px solid var(--line);margin:14px 0"></div>${b}</div></div>`}
 function qtyAmt(it){const q=String(it.qty||'').toLowerCase().replace(',', '.');const g=num(it.g)||(()=>{const m=q.match(/(\d+(?:\.\d+)?)\s*(g|gr|gram|ml)\b/);return m?+m[1]:null})();
   const c=(()=>{const m=q.match(/^(?:yaklaşık\s*)?(\d+(?:\.\d+)?)\s*(adet|tane|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|çay kaşığı|avuç|kutu|paket|orta|büyük|küçük)/);return m?+m[1]:null})();return{g,c}}
 function foodMemory(){const m=new Map();const add=(it,src,w)=>{if(!it||!it.name||String(it.id||'').startsWith('alc_'))return;const key=normKey(it.name);if(!m.has(key))m.set(key,{recs:[],n:0,src});const e=m.get(key);e.n+=w;if(src==='fav')e.src='fav';e.recs.push({it,src})};
@@ -2169,7 +2226,7 @@ function expForm(){openModal(`<h2>Deney ekle</h2><div class="grid2"><div class="
   $('#ex_c').onclick=closeModal;$('#ex_save').onclick=()=>{const n=$('#ex_n').value.trim();const s=$('#ex_s').value;if(!n||!s)return;S.experiments.push({id:'x_'+uid(),name:n,metric:$('#ex_m').value,start:s,end:$('#ex_e').value||null});markProfile();closeModal();drawExps()}}
 function drawForecast(){let h='';const wt=weightTrend(today());
   if(wt){h+=`<p style="margin:0 0 6px">Kilo trendi (son 8 hafta, ${wt.n} ölçüm): haftada <b class="num">${sgn(wt.slope*7,2)} kg</b>, trend değeri ${fx(wt.now,1)} kg.</p>`;
-    const tw=num(S.settings.targetWeight);if(tw!=null){const need=tw-wt.now;if(Math.abs(need)<.3)h+='<p class="sub">Hedef kilodasın.</p>';else if(wt.slope&&Math.sign(need)===Math.sign(wt.slope)){const days=need/wt.slope;h+=`<p class="sub">Bu hızla ${fx(tw,1)} kg hedefine tahminen <b>${fmtLong(addDays(today(),Math.round(days)))}</b> civarında ulaşırsın (${fx(days/7,0)} hafta).</p>`}else h+=`<p class="sub">Mevcut trend ${fx(tw,1)} kg hedefinden uzaklaşıyor.</p>`}else h+='<p class="sub">Hedef tarih tahmini için Ayarlar sekmesinden hedef kilonu gir.</p>'}
+    const sh=shiftInfo(today()),md=modeAt();const tw=num(S.settings.targetWeight);if(md!=='cut'||sh&&sh.days<28)h+=`<p class="sub">${sh&&sh.days<28?`${fmtShort(sh.date)} tarihinde kalorin değişti; bu trend iki dönemi ve su değişimini karıştırıyor. `:''}${md!=='cut'?`${MODES[md][0]} döneminde hedef kilo tarihi hesaplanmaz.`:'Hedef tarihi, değişiklikten 4 hafta sonra hesaplanır.'}</p>`;else if(tw!=null){const need=tw-wt.now;if(Math.abs(need)<.3)h+='<p class="sub">Hedef kilodasın.</p>';else if(wt.slope&&Math.sign(need)===Math.sign(wt.slope)){const days=need/wt.slope;h+=`<p class="sub">Bu hızla ${fx(tw,1)} kg hedefine tahminen <b>${fmtLong(addDays(today(),Math.round(days)))}</b> civarında ulaşırsın (${fx(days/7,0)} hafta).</p>`}else h+=`<p class="sub">Mevcut trend ${fx(tw,1)} kg hedefinden uzaklaşıyor.</p>`}else h+='<p class="sub">Hedef tarih tahmini için Ayarlar sekmesinden hedef kilonu gir.</p>'}
   else h+='<p class="sub">Kilo tahmini için son 8 haftada, en az 2 haftaya yayılmış 3 ölçüm gerekir. Haftada bir ölçüm yeterli.</p>';
   {const k=clean(Array.from({length:28},(_,i)=>getVal('nightHr',addDays(today(),-i)))).length>=10?'nightHr':'rhr';const a=clean(Array.from({length:28},(_,i)=>getVal(k,addDays(today(),-i)))),b=clean(Array.from({length:28},(_,i)=>getVal(k,addDays(today(),-28-i))));
     if(a.length>=10&&b.length>=10){const df=avg(a)-avg(b);h+=`<p style="margin:10px 0 6px">${M[k].l} (uzun vadeli): son 4 hafta ortalaması <b class="num">${fx(avg(a),1)}</b>, önceki 4 hafta ${fx(avg(b),1)} (${sgn(df,1)} atım).</p><p class="sub">${df<=-1.5?'Düşüş kondisyonunun ve toparlanmanın iyileştiğini gösterir.':df>=1.5?'Yükseliş birikmiş yorgunluk, yetersiz uyku ya da artan yük işareti olabilir.':'Belirgin bir değişim yok.'}</p>`}
@@ -2205,14 +2262,14 @@ function renderSettings(){const s=S.settings;const el=$('#tab-ayar');const demoN
     <div class="f"><label for="s_by">Yıllık kitap hedefi</label><input id="s_by" data-s="bookYearGoal" type="number" inputmode="numeric" value="${s.bookYearGoal??''}"></div>
     ${themePickerHTML(s)}</div>
     <p class="sub">Su, protein, adım ve ekran hedefleri Hedefler sekmesinden değiştirilir; puanlama bu hedefleri kullanır.</p></div></div>
-  <div class="sec"><div class="hd"><h3>Beslenme hedefleri</h3></div><div class="body"><div class="grid2">
+  <div class="sec"><div class="hd"><h3>Beslenme hedefleri</h3></div><div class="body">${modeHTML()}<div class="grid2" style="margin-top:14px">
     <div class="f"><label for="s_kc">Temel kalori <em>kcal</em></label><input id="s_kc" data-s="kcalTarget" type="number" inputmode="numeric" value="${s.kcalTarget??''}"></div><div class="f"><label for="s_fib">Lif hedefi <em>g/gün</em></label><input id="s_fib" data-s="fiberTarget" type="number" inputmode="numeric" placeholder="30" value="${s.fiberTarget??''}"></div>
     <div class="f"><label for="s_sp">Antrenman eki <em>% harcama</em></label><input id="s_sp" data-s="sportKcalPct" type="number" inputmode="numeric" value="${s.sportKcalPct??35}"></div>
     <div class="f"><label for="s_nb">Nöbet eki <em>kcal</em></label><input id="s_nb" data-s="nobetKcal" type="number" inputmode="numeric" value="${s.nobetKcal??200}"></div>
     <div class="f"><label for="s_pr">Protein <em>g</em></label><input id="s_pr" data-goalprotein type="number" inputmode="numeric" value="${tgt('protein',120)}"></div>
     <div class="f"><label for="s_ft">Yağ <em>g</em></label><input id="s_ft" data-s="fatTarget" type="number" inputmode="numeric" value="${s.fatTarget??''}"></div>
     <div class="f"><label>Karbonhidrat</label><div class="sub" style="margin:8px 0 0">${fx(nutT().carb,0)} g (kalan kaloriden)</div></div></div>
-    <p class="sub">Temel kalori, haftalık spor hedefini tutturduğun bir haftanın günlük ortalamasıdır. Spor günlerinde seansın tahmini harcamasının girilen yüzdesi (en fazla 400 kcal) eklenir; haftalık hedefteki seansların ortalama eki her günden düşülür. Hedeflenenden az spor yaparsan haftalık toplam azalır, fazla yaparsan artar. Fark karbonhidrattan karşılanır.</p><p class="sub">Nöbet eki, nöbet günlerine eklenir ve aynı haftanın nöbetsiz günlerinden eşit düşülür (gün başına en fazla 150 kcal); haftalık toplam değişmez. Düşülecek yeterli gün kalmadıysa ek küçülür. Plan hafta ortasında değişirse yalnızca bugün ve sonrası yeniden hesaplanır. Kapatmak için 0 yaz.</p><p class="sub">Protein, Hedefler sekmesindeki protein hedefiyle aynıdır. Boks ve yağ kaybı için kilogram başına 1,6–2 g önerilir (senin için ~120–145 g).</p></div></div>
+    <p class="sub">Temel kalori, haftalık spor hedefini tutturduğun bir haftanın günlük ortalamasıdır. Spor günlerinde seansın tahmini harcamasının girilen yüzdesi (en fazla 400 kcal) eklenir; haftalık hedefteki seansların ortalama eki her günden düşülür. Hedeflenenden az spor yaparsan haftalık toplam azalır, fazla yaparsan artar. Fark karbonhidrattan karşılanır.</p><p class="sub">Nöbet eki, nöbet günlerine eklenir ve aynı haftanın nöbetsiz günlerinden eşit düşülür (gün başına en fazla 150 kcal); haftalık toplam değişmez. Düşülecek yeterli gün kalmadıysa ek küçülür. Plan hafta ortasında değişirse yalnızca bugün ve sonrası yeniden hesaplanır. Kapatmak için 0 yaz.</p><p class="sub">Protein, Hedefler sekmesindeki protein hedefiyle aynıdır. Boks ve kas korumak için kilogram başına 1,6–2 g önerilir (senin için ~120–145 g).</p></div></div>
   <div class="sec"><div class="hd"><h3>iPhone Kestirmesi</h3></div><div class="body"><p style="margin:0">Kestirmeler uygulamasında "Sağlık Örneklerini Bul" eylemleriyle günün adım, mesafe, kat, yürüme hızı, adım uzunluğu ve asimetri değerlerini al; bunları aşağıdaki biçimde bir metinde birleştirip panoya kopyala. Sonra Bugün > iPhone verileri > Kestirmeden yapıştır.</p>
     <pre style="background:var(--paper);padding:10px;border-radius:8px;font-size:13px;overflow-x:auto;margin:10px 0 0">adim: 8421
 mesafe: 6,2
@@ -2227,7 +2284,7 @@ ekran: 135</pre></div></div>
     <div class="grid2" style="margin-top:10px"><div class="f f-wide"><label for="br_l">Ad</label><input id="br_l" type="text" placeholder="Kongre"></div><div class="f"><label for="br_s">Başlangıç</label><input id="br_s" type="date"></div><div class="f"><label for="br_e">Bitiş</label><input id="br_e" type="date"></div></div>
     <button class="btn small" id="br_add" style="margin-top:10px">Ara ekle</button><span class="sub" id="br_msg" style="margin-left:8px"></span></div></div>
   <div class="sec"><div class="hd"><h3>Veriler</h3></div><div class="body">
-    <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al. <span class=\'muted\'>Sürüm 7</span>'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
+    <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al. <span class=\'muted\'>Sürüm 9</span>'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
     <div class="row"><button class="btn small" id="exp">Yedek al</button><button class="btn small ghost" id="imp">İçe aktar</button><input type="file" id="impF" style="display:none"></div>
     <div class="row" style="margin-top:10px"><button class="btn small ghost" id="demo">${demoN?'Örnek verileri sil':'75 günlük örnek veri yükle'}</button></div>
     <p class="sub">Örnek veriler analizleri denemen içindir; kendi girdiğin günlerin üzerine yazılmaz ve tek tıkla silinir.</p><div id="expBox"></div></div></div>
@@ -2237,7 +2294,7 @@ ekran: 135</pre></div></div>
     <p><b>Hazırlık</b>: uyku ve toparlanma ile dünkü nöbet ve antrenman yükünün birleşimi. Gün türünü (normal, nöbet, nöbet sonrası, izin) Bugün sekmesinin en üstünden seçersin.</p>
     <p style="margin-bottom:0">Kişisel karşılaştırmalar son 28 günü referans alır; eksik bileşenler puandan çıkarılır, ağırlıklar kalanlara dağıtılır.</p></div></div>`;
   const gp=$('[data-goalprotein]',el);if(gp)gp.onchange=()=>{const g=goalByLink('protein');const v=num(gp.value);if(g&&v){g.target=v;markProfile();renderSettings()}};
-  $$('[data-s]',el).forEach(i=>i.onchange=()=>{const k=i.dataset.s;if(k==='nobetKcal')nbFreeze();s[k]=['sex','theme','caffeineCutoff'].includes(k)?i.value:num(i.value);markProfile();if(k==='theme')applyTheme();if(['kcalTarget','fatTarget','sportKcalPct','nobetKcal'].includes(k)){invalidate();renderSettings()}});
+  $$('[data-s]',el).forEach(i=>i.onchange=()=>{const k=i.dataset.s;if(k==='nobetKcal')nbFreeze();if(k==='kcalTarget'){const v=num(i.value);if(!v){i.value=baseAt();return}logKcal(baseAt(),v,'Elle değişiklik')}s[k]=['sex','theme','caffeineCutoff'].includes(k)?i.value:num(i.value);markProfile();if(k==='theme')applyTheme();if(['kcalTarget','fatTarget','sportKcalPct','nobetKcal'].includes(k)){invalidate();renderSettings()}});
   $('#br_add').onclick=()=>{const s=$('#br_s').value,e=$('#br_e').value||s,l=$('#br_l').value.trim()||'Ara';if(!s){$('#br_msg').textContent='Başlangıç tarihini seç.';return}if(e<s){$('#br_msg').textContent='Bitiş, başlangıçtan önce olamaz.';return}S.breaks=S.breaks||[];S.breaks.push({id:'br_'+uid(),start:s,end:e,label:l});markProfile();renderSettings()};
   $$('[data-delbreak]',el).forEach(b=>b.onclick=()=>{S.breaks=(S.breaks||[]).filter(x=>x.id!==b.dataset.delbreak);markProfile();renderSettings()});
   $('#exp').onclick=exportData;$('#imp').onclick=()=>$('#impF').click();$('#impF').onchange=importData;$('#demo').onclick=()=>{demoN?removeDemo():genDemo();renderSettings()}}
@@ -2907,7 +2964,7 @@ function weekReview(ws){const we=addDays(ws,6),end=we>today()?today():we;const d
   const D7=dt=>S.days[dt]||{};const logged=days.filter(dt=>!isBreak(dt)&&!nutBreak(dt)&&mealTotals(D7(dt)).secs>=3);const molaD=days.filter(dt=>nutBreak(dt)).length;const molaRecent=nutBreaks().some(b=>b.e<ws&&b.e>=addDays(ws,-4));
   const kc=logged.map(dt=>mealTotals(D7(dt)).kcal),tg=logged.map(dt=>nutT(dt).kcal),pr=logged.map(dt=>mealTotals(D7(dt)).p);const pT=nutT().p;
   const wIn=(a,b)=>{const v=[];for(let x=a;x<=b;x=addDays(x,1)){if(waterDay(x))continue;const g=getVal('weight',x);if(g!=null)v.push(g)}return v};
-  const wNow=wIn(ws,end),wPrev=wIn(addDays(ws,-7),addDays(ws,-1));const tr=weightTrend(end,28);
+  const wNow=wIn(ws,end),wPrev=wIn(addDays(ws,-7),addDays(ws,-1));const tr=phaseRate(end);
   const lastIn=(k,a,b)=>{for(let x=b;x>=a;x=addDays(x,-1)){const v=getVal(k,x);if(v!=null)return{v,dt:x}}return null};
   const waist=lastIn('waist',ws,end),waistPrev=lastIn('waist',addDays(ws,-28),addDays(ws,-1));
   const bf=lastIn('bodyFat',ws,end),bfPrev=lastIn('bodyFat',addDays(ws,-35),addDays(ws,-1));
@@ -2915,18 +2972,24 @@ function weekReview(ws){const we=addDays(ws,6),end=we>today()?today():we;const d
   const sl=clean(days.map(dt=>getVal('totalSleep',dt))),st=clean(days.map(dt=>getVal('steps',dt))),dq=clean(days.map(dt=>getVal('dietQ',dt)));
   const alc=days.reduce((s,dt)=>s+(num(D7(dt).alcohol)||0),0);const nb=days.filter(dt=>D7(dt).shift==='nobet').length;
   const avgW=wNow.length?avg(wNow):null,prevW=wPrev.length?avg(wPrev):null;
-  const rate=tr?tr.slope*7:(avgW!=null&&prevW!=null?avgW-prevW:null);const refW=avgW??(tr&&tr.now)??prevW;
+  const shf=shiftInfo(end);const rate=tr?tr.slope*7:(avgW!=null&&prevW!=null&&!(shf&&shf.days<21)?avgW-prevW:null);const refW=avgW??(tr&&tr.now)??prevW;
   const injD=days.filter(dt=>injuryOn(dt));
-  return{molaD,molaRecent,injDays:injD.length,injArea:injD.length?injuryOn(injD[0]).area:'',ws,we,end,partial:we>today(),days:days.length,brk:days.filter(isBreak).length,logged:logged.length,kAvg:kc.length?avg(kc):null,tAvg:tg.length?avg(tg):null,pAvg:pr.length?avg(pr):null,pT,pHit:pr.filter(p=>p>=pT*.9).length,
+  return{shf,mode:modeAt(end),molaD,molaRecent,injDays:injD.length,injArea:injD.length?injuryOn(injD[0]).area:'',ws,we,end,partial:we>today(),days:days.length,brk:days.filter(isBreak).length,logged:logged.length,kAvg:kc.length?avg(kc):null,tAvg:tg.length?avg(tg):null,pAvg:pr.length?avg(pr):null,pT,pHit:pr.filter(p=>p>=pT*.9).length,
     wNow,wPrev,avgW,prevW,tr,rate,ratePct:rate!=null&&refW?rate/refW*100:null,rateSrc:tr?'trend':'hafta',waist,waistPrev,bf,bfPrev,wc,plan:TR().plan,load,ac,sleep:sl.length?avg(sl):null,steps:st.length?avg(st):null,dq:dq.length?avg(dq):null,alc,nb}}
-function reviewDecision(r){const base=num(S.settings.kcalTarget)||2100;const log=S.settings.kcalLog||[];const last=log[log.length-1];const since=last?(pd(r.end)-pd(last.date))/864e5:99;
+function reviewDecision(r){const base=num(S.settings.kcalTarget)||2100;const log=S.settings.kcalLog||[];const last=log[log.length-1];const since=last&&last.date<=r.end?(pd(r.end)-pd(last.date))/864e5:99;
   const out=(code,delta,title,text,c)=>({code,delta,title,text,c,to:delta?base+delta:null});
   if(r.brk>=4)return out('data',0,'Ara haftası','Bu haftanın çoğu ara olarak işaretli; karar verilmiyor.','--muted');
   if(r.molaD>=2||r.molaRecent)return out('wait',0,'Beslenme molası: karar yok',`${r.molaD>=2?`Bu hafta ${r.molaD} gün beslenme molasıydı.`:'Geçen haftanın sonunda beslenme molası vardı.'} Molada artan karbonhidrat ve tuz vücutta 0,5–1,5 kg su tutar; tartıdaki artış yağ değil. Hedef değişmiyor, moladan sonraki haftaya bak.`,'--muted');
+  if(r.shf&&r.shf.days<14)return out('wait',0,'Yeni kaloriye uyum dönemi',`${fmtShort(r.shf.date)} tarihinde kalorin ${fx(r.shf.from,0)} → ${fx(r.shf.to,0)} civarına ${r.shf.to>r.shf.from?'çıktı':'indi'}. İlk 2 haftadaki kilo ${r.shf.to>r.shf.from?'artışının':'kaybının'} büyük kısmı su ve sindirim içeriği; ${fmtShort(addDays(r.shf.date,14))} sonrasında karar verilir.`,'--muted');
   const miss=[];if(r.logged<4)miss.push(`en az 3 öğünün girildiği gün ${r.logged}/7 (en az 4 gerekli)`);if(r.rate==null)miss.push('kilo ölçümü yetersiz (bu hafta ve geçen hafta en az birer tartı ya da son 4 haftada 3 ölçüm)');
   if(miss.length)return out('data',0,'Karar için veri yetersiz',miss.join('; ')+'.','--muted');
   const loss=-r.ratePct;const over=r.kAvg-r.tAvg;const wd=r.waist&&r.waistPrev?r.waist.v-r.waistPrev.v:null;
   const rt=`Kilo ${r.rateSrc==='trend'?'trendi':'ortalaması'} haftada ${sgn(r.rate,2)} kg (%${fx(Math.abs(r.ratePct),2)} ${r.rate<=0?'kayıp':'artış'})`;
+  if(r.mode!=='cut'&&r.logged){const q=r.ratePct,mt=r.mode==='maint';const lo=mt?-.25:.1,hi=mt?.25:.4,nm=mt?'Koruma':'Hafif artış';
+    if(q<=hi&&q>=lo)return out('same',0,'Aynı kal',`${rt}; ${nm.toLocaleLowerCase('tr-TR')} aralığında.`,'--green');
+    if(q>hi&&over>150||q<lo&&over<-150)return out('adherence',0,'Hedef aynı kalsın, önce hedefe uy',`${rt}. Bu hafta günlük ortalama hedefin ${fx(Math.abs(over),0)} kcal ${over>0?'üstündeydin':'altındaydın'}; önce bir hafta hedefe yakın kalmayı dene.`,'--amber');
+    if(since<14)return out('wait',0,'Bekle',`${rt}. Hedefi ${fmtShort(last.date)} tarihinde değiştirdin; karar için 2 hafta dolsun.`,'--muted');
+    return q>hi?out('down',-100,'100 kcal azalt',`${rt}. ${nm} dönemi için hızlı artış${wd!=null&&wd>=.5?`; bel de ${fx(wd,1)} cm arttı`:''}.`,'--blue'):out('up',100,'100 kcal artır',`${rt}. ${nm} dönemi için kalori düşük kalıyor.`,'--amber')}
   if(over>150)return out('adherence',0,'Hedef aynı kalsın, önce hedefe uy',`${rt}. Bu hafta günlük ortalama hedefin ${fx(over,0)} kcal üstündeydin; hedefi değiştirmeden önce bir hafta hedefe yakın kalmayı dene.`,'--amber');
   if(loss>1.2)return out('up',100,'100 kcal artır',`${rt}. Bu hız kas kaybı riskini artırır ve antrenman performansını düşürebilir; haftada %0,5–1 aralığı yeterli.`,'--amber');
   if(since<14)return out('wait',0,'Bekle',`${rt}. Hedefi ${fmtShort(last.date)} tarihinde değiştirdin; vücudun yeni hedefe uyum sağlaması ve su dalgalanmalarının oturması için 2 hafta beklemek daha doğru.`,'--muted');
@@ -2949,17 +3012,17 @@ function openReview(off){REV_OFF=off??revDefault();const draw=()=>{const ws=addD
       ${dc.delta&&!r.partial?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn small" id="rvApply">Temel hedefi ${fx(base,0)} → ${fx(dc.to,0)} kcal yap</button></div>`:''}${dc.delta&&r.partial?'<span class="sub" style="display:block;margin-top:6px">Hafta bitmeden hedef değiştirme önerilmez; pazar günü kesinleşir.</span>':''}</div>
     <div class="sec"><div class="hd"><h3>Kilo ve beden</h3></div><div class="body">
       ${row('Haftalık kilo ortalaması',r.avgW!=null?fx(r.avgW,1)+' kg':'–',r.wNow.length?`${r.wNow.length} tartı${dW!=null?`, önceki haftaya göre ${sgn(dW,2)} kg`:''}`:'Bu hafta tartı yok')}
-      ${row('Kilo trendi (4 hafta)',r.tr?sgn(r.tr.slope*7,2)+' kg/hafta':'–',r.tr?`haftada %${fx(Math.abs(r.tr.slope*7/(r.avgW||r.tr.now)*100),2)} ${r.tr.slope<=0?'kayıp':'artış'}`:'Trend için son 4 haftada en az 3 tartı gerekli')}
+      ${row(r.tr&&r.tr.since?'Kilo trendi (yeni dönem)':'Kilo trendi (4 hafta)',r.tr?sgn(r.tr.slope*7,2)+' kg/hafta':'–',r.tr?`haftada %${fx(Math.abs(r.tr.slope*7/(r.avgW||r.tr.now)*100),2)} ${r.tr.slope<=0?'kayıp':'artış'}`:r.shf&&r.shf.days<28?'Kalori değişikliğinden sonra en az 10 güne yayılmış 3 tartı gerekli':'Trend için son 4 haftada en az 3 tartı gerekli')}
       ${row('Bel',r.waist?fx(r.waist.v,1)+' cm':'–',r.waist?(dWa!=null?`önceki ölçüme göre ${sgn(dWa,1)} cm`:'önceki ölçüm yok'):'Bu hafta ölçülmedi')}
       ${row('Tahmini yağ oranı',r.bf?'%'+fx(r.bf.v,1):'–',r.bf&&dBf!=null?`${sgn(dBf,1)} puan`:'')}
-      <p class="sub">Hedef hız: haftada vücut ağırlığının %0,5–1'i (senin için ~${fx((r.avgW||72)*.005,2)}–${fx((r.avgW||72)*.01,2)} kg). Günlük tartı su ve tuzla 1 kg oynayabilir; bu yüzden haftalık ortalama ve trend kullanılıyor.</p></div></div>
+      <p class="sub">${r.mode==='maint'?`Koruma dönemi: haftada en fazla ±%0,25 (senin için ~±${fx((r.avgW||72)*.0025,2)} kg).`:r.mode==='bulk'?`Hafif artış: haftada %0,1–0,35 (senin için ~${fx((r.avgW||72)*.001,2)}–${fx((r.avgW||72)*.0035,2)} kg).`:`Hedef hız: haftada vücut ağırlığının %0,5–1'i (senin için ~${fx((r.avgW||72)*.005,2)}–${fx((r.avgW||72)*.01,2)} kg).`} Trendden tahmini su payı çıkarılır. Günlük tartı su ve tuzla 1 kg oynayabilir; bu yüzden haftalık ortalama ve trend kullanılıyor.</p></div></div>
     <div class="sec"><div class="hd"><h3>Beslenme</h3></div><div class="body">
       ${row('Kayıtlı gün',`${r.logged}/${r.days-r.brk}`,'en az 3 öğünü girilen günler')}
       ${row('Ortalama kalori',r.kAvg!=null?fx(r.kAvg,0)+' kcal':'–',r.tAvg!=null?`hedef ortalaması ${fx(r.tAvg,0)}, fark ${sgn(r.kAvg-r.tAvg,0)}`:'')}
       ${row('Ortalama protein',r.pAvg!=null?fx(r.pAvg,0)+' g':'–',`hedef ${fx(r.pT,0)} g; hedefe ulaşılan gün ${r.pHit}/${r.logged}`)}
       ${row('Beslenme kalitesi',r.dq!=null?fx(r.dq,0):'–','')}
       ${row('Alkol',fx(r.alc,1)+' birim','')}
-      ${te&&te.tdee?`<p class="sub">Son 4 haftanın kayıtları ve kilo trendine göre gerçek günlük harcaman ~${fx(te.tdee,0)} kcal.</p>`:''}</div></div>
+      ${te&&te.tdee?`<p class="sub">Kayıtların ve tartılarına göre gerçek günlük harcaman ~${fx(te.tdee,0)} kcal.</p>`:''}</div></div>
     <div class="sec"><div class="hd"><h3>Antrenman ve toparlanma</h3></div><div class="body">
       ${r.injDays?row('Sakatlık',`${r.injDays} gün`,esc(r.injArea||'')):''}
       ${row('Boks dersi',`${r.wc.boks}/${planTarget(r.ws,'boks')}`,r.wc.boksEv?`+${r.wc.boksEv} ev çalışması`:'')}
@@ -2972,7 +3035,7 @@ function openReview(off){REV_OFF=off??revDefault();const draw=()=>{const ws=addD
     $('#rv').innerHTML=h;const ap=$('#rvApply');if(ap)ap.onclick=()=>{setKcalBase(dc.to,'Haftalık değerlendirme: '+dc.title);draw()}};
   openOv('Haftalık değerlendirme','<div id="rv" style="width:100%;max-width:600px;text-align:left;margin:0 auto"></div>');$('#ovBody').style.justifyContent='flex-start';
   $('#rv').onclick=e=>{const b=e.target.closest('[data-rv]');if(!b)return;REV_OFF=Math.min(0,REV_OFF+(+b.dataset.rv));draw()};draw()}
-function setKcalBase(to,why){const from=num(S.settings.kcalTarget)||2100;if(!to||to===from)return;S.settings.kcalTarget=to;S.settings.kcalLog=[...(S.settings.kcalLog||[]),{date:today(),from,to,why}].slice(-20);markProfile();invalidate();toast(`Temel kalori hedefi ${fx(to,0)} kcal oldu.`)}
+function setKcalBase(to,why){const from=num(S.settings.kcalTarget)||2100;if(!to||to===from)return;S.settings.kcalTarget=to;logKcal(from,to,why);markProfile();invalidate();toast(`Temel kalori hedefi ${fx(to,0)} kcal oldu.`)}
 
 /* ========== today summary ========== */
 function sleepDebt(date){const tg=num(S.settings.sleepTarget)||7.5;const cp=num(S.settings.sleepCreditPct),cc=num(S.settings.sleepCreditCap);const pct=Math.max(0,Math.min(100,cp==null?50:cp))/100,cap=Math.max(0,cc==null?2:cc);let debt=0,n=0;for(let i=13;i>=0;i--){debt*=.85;const d=S.days[addDays(date,-i)];if(!d)continue;const ts=totalSleep(d);if(ts==null)continue;if(i<7)n++;debt=ts<tg?debt+(tg-ts):Math.max(0,debt-Math.min(cap,ts-tg)*pct)}return n?{debt,n,tg}:null}
@@ -3092,7 +3155,7 @@ function futBase(){const t=today();const lw=lastWeight(t,30);if(!lw)return null;
   ns.sort((a,b)=>a-b);const per=ns.length?ns[Math.floor(ns.length/2)]:220;
   const e=tdeeEst(t);let tdee,src;if(e&&e.tdee){tdee=e.tdee-sess28/4*per/7;src='kendi verin'}else{tdee=kg*28;src='kaba varsayım'}
   const ks=[];for(let i=1;i<=21&&ks.length<14;i++){const tt=mealTotals(S.days[addDays(t,-i)]);if(tt.secs>=3)ks.push(tt.kcal)}
-  return{w0,bf0,neck:m.neck,h:+S.settings.height,tdeeRest:tdee,src,per,curK:ks.length>=5?avg(ks):null,curS:sess28/4,target:num(S.settings.targetBF)}}
+  return{w0,bf0,neck:m.neck,h:+S.settings.height,tdeeRest:tdee,src,per,curK:e&&e.recN>=5?e.recK:ks.length>=5?avg(ks):null,curS:sess28/4,target:num(S.settings.targetBF)}}
 function futWaist(bf,B){if(!B.neck||!B.h||S.settings.sex==='k')return null;const l=(1.0324+0.15456*Math.log10(B.h)-495/(bf+450))/0.19077;return Math.pow(10,l)+B.neck}
 function futSim(B,kcal,sess,weeks){let w=B.w0;let fat=B.bf0!=null?B.w0*B.bf0/100:null;const pts=[{d:0,w,bf:B.bf0}];let hit=null;
   for(let d=1;d<=weeks*7;d++){const tdee=B.tdeeRest-22*(B.w0-w)+sess*B.per/7;const dw=(kcal-tdee)/7700;
@@ -3228,7 +3291,7 @@ function progData(n){const end=today();const ks=Object.keys(S.days).filter(k=>k<
   return{start,end,days,w,ma,comp,waist}}
 function journeyHTML(){const t=num(S.settings.targetBF);const all=progData(0);if(!all)return'';const comps=all.comp.map((c,i)=>c&&c.bf!=null?{dt:all.days[i],...c}:null).filter(Boolean);if(!comps.length||t==null)return'';
   const s=comps[0],c=comps[comps.length-1];const span=s.bf-t;const pct=span>0?clamp((s.bf-c.bf)/span*100):0;const tr=bfTrend(today(),56);
-  let eta='';if(tr&&tr.slope<-0.002){const wk=(c.bf-t)/(-tr.slope*7);if(wk>0&&wk<300)eta=`Son 8 haftanın hızıyla hedefe ~${fx(wk,0)} hafta (${fmtLong(addDays(today(),Math.round(wk*7)))})`}else eta='Hedef tarihi için en az 2 hafta arayla 2 bel ölçümü ve düşen bir trend gerekiyor';
+  let eta='';if(tr&&tr.slope<-0.002){const wk=(c.bf-t)/(-tr.slope*7);if(modeAt()!=='cut')eta=`${MODES[modeAt()][0]} dönemindesin; yağ oranı hedefi beklemede`;else if(wk>0&&wk<300)eta=`Son 8 haftanın hızıyla hedefe ~${fx(wk,0)} hafta (${fmtLong(addDays(today(),Math.round(wk*7)))})`}else eta=modeAt()!=='cut'?`${MODES[modeAt()][0]} dönemindesin; yağ oranı hedefi beklemede`:'Hedef tarihi için en az 2 hafta arayla 2 bel ölçümü ve düşen bir trend gerekiyor';
   const ticks=[];for(let b=Math.floor(s.bf);b>t;b--)if(b<s.bf)ticks.push(b);
   return`<div class="journey"><div class="jtop"><span>%${fx(s.bf,1)}<small>başlangıç</small></span><b class="num">%${fx(c.bf,1)}</b><span>%${fx(t,0)}<small>hedef</small></span></div>
     <div class="jbar"><i style="width:${pct}%"></i>${ticks.map(b=>`<em style="left:${(s.bf-b)/span*100}%" title="%${b}"></em>`).join('')}<span class="jdot" style="left:${pct}%"></span></div>
@@ -3246,7 +3309,7 @@ function trueWeight(dt){const{map,rd}=twSeries();const v=map[dt];if(v==null)retu
   return{v,last:lr,raw,wk:v7!=null?v-v7:null,stale:lr?Math.round((pd(dt)-pd(lr.dt))/864e5):null}}
 function twStripHTML(){const t=trueWeight(CUR);if(!t||t.stale>21)return'';const r=t.raw;const diff=r?r.v-t.v:null;
   return`<button class="twstrip" data-progopen="1"><span class="sic">${ico('mezura')}</span><div><span>Gerçek kilo</span><b class="num">${fx(t.v,1)}<small> kg</small></b></div>
-    <div class="twm"><em>Son tartı ${r?`${fx(r.v,1)} (${r.daysAgo?fmtShort(r.date):'bugün'})`:'–'}</em><em>${r&&waterDay(r.date)?'su dönemi: eğilime henüz katılmadı':`${t.wk!=null?`Bu hafta ${sgn(t.wk,2)} kg`:''}${diff!=null&&Math.abs(diff)>=.3?` · tartı eğilimin ${fx(Math.abs(diff),1)} ${diff>0?'üstünde':'altında'}`:''}`}</em></div><i></i></button>`}
+    <div class="twm"><em>Son tartı ${r?`${fx(r.v,1)} (${r.daysAgo?fmtShort(r.date):'bugün'})`:'–'}</em><em>${r&&waterDay(r.date)?'su dönemi: eğilime henüz katılmadı':`${t.wk!=null?`Bu hafta ${sgn(t.wk,2)} kg${(x=>x&&x.days<14&&Math.sign(x.to-x.from)===Math.sign(t.wk)?' (çoğu su)':'')(shiftInfo(CUR))}`:''}${diff!=null&&Math.abs(diff)>=.3?` · tartı eğilimin ${fx(Math.abs(diff),1)} ${diff>0?'üstünde':'altında'}`:''}`}</em></div><i></i></button>`}
 
 /* energy audit: logged intake + modelled expenditure vs actual weight change */
 function linReg(xs,ys){const n=xs.length;if(n<3)return null;const mx=avg(xs),my=avg(ys);let sxx=0,sxy=0;for(let i=0;i<n;i++){sxx+=(xs[i]-mx)**2;sxy+=(xs[i]-mx)*(ys[i]-my)}if(!sxx)return null;const b=sxy/sxx,a=my-b*mx;let sse=0;for(let i=0;i<n;i++)sse+=(ys[i]-a-b*xs[i])**2;const se=Math.max(Math.sqrt(sse/Math.max(1,n-2)/sxx),0.6/Math.sqrt(sxx));return{beta:[a,b],se:[null,se],n}}
@@ -3263,11 +3326,11 @@ function auditSeg(seg){
   if(rd.length<4||Math.round((pd(rd[rd.length-1].dt)-pd(rd[0].dt))/864e5)<10)return{...base,err:`Bu dönemde geçerli tartı sayısı ${rd.length}; en az 4 tartı ve 10 günlük aralık gerekiyor. Haftada 3–4 kez sabah aç karnına tartılırsan hesap netleşir.`};
   const x0=pd(seg[0]);const r=linReg(rd.map(x=>(pd(x.dt)-x0)/864e5),rd.map(x=>x.v));if(!r)return{...base,err:'Kilo eğilimi hesaplanamadı.'};
   const avgK=avg(logged.map(dt=>mealTotals(S.days[dt]).kcal));const stAll=seg.map(dt=>getVal('steps',dt)).filter(v=>v!=null);const stDef=stAll.length?avg(stAll):5000;
-  let cum=0;const path=[];let sB=0,sS=0,sX=0,sK=0;
+  let cum=0,sm=null,sm0=null;const path=[];let sB=0,sS=0,sX=0,sK=0;
   seg.forEach(dt=>{const kg=(trueWeight(dt)||{}).v||(lastWeight(dt,30)||{}).v||72;let lean=null;for(let i=0;i<=60&&lean==null;i++){const c=bodyComp(addDays(dt,-i));if(c&&c.lean)lean=c.lean}if(lean==null)lean=kg*.8;
     const bmr=370+21.6*lean;const st=getVal('steps',dt)??stDef;const stK=st*kg*.0005;const exK=((S.days[dt]||{}).activities||[]).filter(a=>!a._new).reduce((s,a)=>s+netKcal(a,kg),0);
-    const E=bmr*1.2+stK+exK;const t=mealTotals(S.days[dt]);const K=t.secs>=3?t.kcal:avgK;cum+=K-E;path.push(cum/7700);sB+=bmr*1.2;sS+=stK;sX+=exK;sK+=K});
-  const n=seg.length;const actual=r.beta[1]*(n-1),se=r.se[1]*(n-1),pred=cum/7700;const gap=(actual-pred)*7700/n,unc=se*7700/n;
+    const E=bmr*1.2+stK+exK;const t=mealTotals(S.days[dt]);const K=t.secs>=3?t.kcal:avgK;path.push(cum/7700+WG*((sm??K)-(sm0??K))/1000);if(sm==null)sm=sm0=(l5=>l5.length?avg(l5):K)(logged.slice(0,5).map(x=>mealTotals(S.days[x]).kcal));cum+=K-E;sm+=W_AL*(K-sm);sB+=bmr*1.2;sS+=stK;sX+=exK;sK+=K});
+  const n=seg.length;const actual=r.beta[1]*(n-1),se=r.se[1]*(n-1),pr=linReg(rd.map(x=>(pd(x.dt)-x0)/864e5),rd.map(x=>path[Math.round((pd(x.dt)-x0)/864e5)])),pred=(pr?pr.beta[1]:cum/7700/n)*(n-1);const gap=(actual-pred)*7700/n,unc=se*7700/n;
   const wa=seg.map(dt=>num((S.days[dt]||{}).waist)).filter(v=>v!=null);
   return{...base,r,actual,se,pred,gap,unc,avgK,E:{base:sB/n,steps:sS/n,ex:sX/n,tot:(sB+sS+sX)/n},avgIntake:sK/n,path,rd,x0,dWaist:wa.length>=2?wa[wa.length-1]-wa[0]:null,stepsImputed:stAll.length<seg.length}}
 function auditHTML(A){if(A.err)return`<p class="sub" style="margin:0">${esc(A.err)}</p>`;
@@ -3278,7 +3341,7 @@ function auditHTML(A){if(A.err)return`<p class="sub" style="margin:0">${esc(A.er
     <div class="chartbox" style="margin-top:10px"><canvas id="pgAud"></canvas></div>
     <table class="tbl aud-t"><tr><td>Ortalama alınan</td><td class="num">${fx(A.avgIntake,0)} kcal</td></tr><tr><td>Tahmini harcama</td><td class="num">${fx(A.E.tot,0)} kcal</td></tr>
       <tr><td class="sub">· bazal metabolizma + günlük yaşam</td><td class="num sub">${fx(A.E.base,0)}</td></tr><tr><td class="sub">· adımlar</td><td class="num sub">${fx(A.E.steps,0)}</td></tr><tr><td class="sub">· antrenman</td><td class="num sub">${fx(A.E.ex,0)}</td></tr></table>
-    <p class="sub">Dönem ${fmtShort(A.start)}–${fmtShort(A.end)} (${A.n} gün; aralar hariç en son kesintisiz dönem). ${A.logged} günde beslenme tam girilmiş, eksik günlere ortalama sayıldı. ${A.nW} tartı; ara ve molalardan sonraki 4 günün su kilosu ölçümleri hariç. Harcama bel/boyundan tahmin edilen yağsız kütleden (Katch-McArdle), adımlardan${A.stepsImputed?' (eksik günlerde ortalama adım)':''} ve antrenman sürelerinden hesaplanıyor; her biri tahmin. ±${fx(A.unc,0)} kcal/gün altındaki farklar ölçüm belirsizliği içinde.</p></div>`}
+    <p class="sub">Dönem ${fmtShort(A.start)}–${fmtShort(A.end)} (${A.n} gün; aralar hariç en son kesintisiz dönem). ${A.logged} günde beslenme tam girilmiş, eksik günlere ortalama sayıldı. ${A.nW} tartı; ara ve molalardan sonraki 4 günün su kilosu ölçümleri hariç; kalori değişikliğinin getirdiği su payı beklenen değere eklendi. Harcama bel/boyundan tahmin edilen yağsız kütleden (Katch-McArdle), adımlardan${A.stepsImputed?' (eksik günlerde ortalama adım)':''} ve antrenman sürelerinden hesaplanıyor; her biri tahmin. ±${fx(A.unc,0)} kcal/gün altındaki farklar ölçüm belirsizliği içinde.</p></div>`}
 function auditChart(A){if(!A||A.err||!$('#pgAud'))return;const mu=cssv('--muted'),gr=cssv('--grid');const L=A.seg.map(fmtShort);const b0=A.r.beta[0];
   const act=A.seg.map(dt=>{const x=A.rd.find(r=>r.dt===dt);return x?+(x.v-b0).toFixed(2):null});const fit=A.seg.map((_,i)=>+(A.r.beta[1]*i).toFixed(2));
   mkChart('pgAud',{type:'line',data:{labels:L,datasets:[{label:'Kayıtlara göre beklenen',data:A.path.map(v=>+v.toFixed(2)),borderColor:cssv('--violet'),borderDash:[5,4],borderWidth:2,pointRadius:0,tension:.2},
@@ -3324,16 +3387,16 @@ function openProgress(){const draw=()=>{const P=progData(PROG_RANGE);const AUD=e
     const tile=(l,v,u,good)=>`<div class="kpi"><b class="num" style="color:var(${v==null?'--muted':good(v)?'--green':'--amber'})">${v==null?'–':sgn(v,1)}<small>${u}</small></b><span>${l}</span></div>`;
     $('#pg').innerHTML=`<div class="seg" id="pgR" style="justify-content:center;margin-bottom:10px">${[[28,'4 hafta'],[84,'12 hafta'],[0,'Tümü']].map(([n,l])=>`<button class="chip ${PROG_RANGE===n?'on':''}" data-pr="${n}">${l}</button>`).join('')}</div>
       ${journeyHTML()}
-      <div class="kpis" style="margin-top:12px">${tile('kilo',dW,' kg',v=>v<=0)}${tile('yağ kütlesi',dF,' kg',v=>v<=0)}${tile('yağsız kütle',dL,' kg',v=>v>=-0.3)}${tile('bel',dWa,' cm',v=>v<=0)}</div>
+      <div class="kpis" style="margin-top:12px">${tile('kilo',dW,' kg',v=>modeAt()==='cut'?v<=0:Math.abs(v)<=1.5)}${tile('yağ kütlesi',dF,' kg',v=>v<=0)}${tile('yağsız kütle',dL,' kg',v=>v>=-0.3)}${tile('bel',dWa,' cm',v=>v<=0)}</div>
       <p class="sub" style="margin:6px 0 0">Yağ ve yağsız kütle, bel ve boyun ölçüsünden (US Navy formülü) tahmin ediliyor; bu yöntemin hata payı birkaç yüzde. 1–2 kg'lık yağsız kütle değişimleri ölçüm farkından kaynaklanabilir, eğilime bak.</p>
       ${verdict?`<div class="note" style="--c:var(${verdict[1]});margin-top:10px"><b>${verdict[0]}</b>${butter?`<span class="sub" style="display:block;margin:2px 0 0">Bu dönemde kaybettiğin ~${fx(-dF,1)} kg yağ, ${butter} paket 250 gramlık tereyağına denk.</span>`:''}</div>`:''}
-      <div class="sec" style="margin-top:12px"><div class="hd"><h3>Kilo</h3><span class="hint">Nokta: tartı · çizgi: gerçek kilo · bant: hedef hız</span></div><div class="body"><div class="chartbox tall"><canvas id="pgW"></canvas></div><p class="sub">Çizgi "gerçek kilo": tartıların günlük su ve sindirim dalgalanmasından arındırılmış eğilimi (10 günlük üstel ortalama; ara ve molalardan sonraki 4 günün su kilosu hariç). Yeşil bant, dönemin başından itibaren haftada %0,5–1 kilo kaybı koridoru. Çizgi bandın içindeyse hız ideal; üstündeyse yavaş, altındaysa hızlı.</p></div></div>
+      <div class="sec" style="margin-top:12px"><div class="hd"><h3>Kilo</h3><span class="hint">Nokta: tartı · çizgi: gerçek kilo · bant: hedef hız</span></div><div class="body"><div class="chartbox tall"><canvas id="pgW"></canvas></div><p class="sub">Çizgi "gerçek kilo": tartıların günlük su ve sindirim dalgalanmasından arındırılmış eğilimi (10 günlük üstel ortalama; ara ve molalardan sonraki 4 günün su kilosu hariç). Yeşil bant, dönemine göre hedef aralığı: yağ yakımında haftada %0,5–1 kayıp, korumada ±%1,5, hafif artışta haftada %0,1–0,35 artış (başta su payıyla).</p></div></div>
       <div class="sec"><div class="hd"><h3>Beden kompozisyonu</h3><span class="hint">Her bel ölçümünde</span></div><div class="body">${cs.length?`<div class="chartbox"><canvas id="pgC"></canvas></div><p class="sub">Kilonun ne kadarının yağ, ne kadarının yağsız kütle olduğu (US Navy formülü, bel ve boyun ölçüsünden). ${tW?`Yağsız kütlen korunursa %${fx(t,0)} yağ oranı ~<b>${fx(tW,1)} kg</b>'a denk geliyor.`:''}</p>`:'<p class="sub" style="margin:0">Bel ve boyun ölçüsü girdikçe burada yağ ve yağsız kütle ayrımı görünecek.</p>'}</div></div>
       <div class="sec"><div class="hd"><h3>Bel</h3></div><div class="body">${wa.length?`<div class="chartbox"><canvas id="pgWa"></canvas></div>`:'<p class="sub" style="margin:0">Bel ölçümü yok.</p>'}</div></div>
       <div class="sec"><div class="hd"><span class="sic">${ico('m_ogle')}</span><h3>Kalori muhasebesi</h3><span class="hint">Kayıtlar tartıyla uyuşuyor mu?</span></div><div class="body">${auditHTML(AUD)}</div></div>
       <div class="sec"><div class="hd"><span class="sic">${ico('spor')}</span><h3>Rekompozisyon</h3><span class="hint">${PROG_RANGE?`son ${PROG_RANGE/7} hafta`:'tüm dönem'}</span></div><div class="body">${recompHTML(RC)}</div></div>`;
     const mu=cssv('--muted'),gr=cssv('--grid'),gn=cssv('--green'),bl=cssv('--blue'),am=cssv('--amber'),ink=cssv('--ink');const L=P.days.map(fmtShort);
-    const TWs=P.days.map(d=>{const t=trueWeight(d);return t?t.v:null});const s0=TWs.find(v=>v!=null);const i0=TWs.findIndex(v=>v!=null);const hi=P.days.map((_,i)=>i<i0?null:s0*(1-0.005*(i-i0)/7)),lo=P.days.map((_,i)=>i<i0?null:s0*(1-0.01*(i-i0)/7));
+    const TWs=P.days.map(d=>{const t=trueWeight(d);return t?t.v:null});const s0=TWs.find(v=>v!=null);const i0=TWs.findIndex(v=>v!=null);const hi=[],lo=[];{let ph=null,h=s0,l=s0;P.days.forEach((d,i)=>{if(i<i0){hi.push(null);lo.push(null);return}const m=modeAt(d);if(m!==ph){const a=ph==null?s0:(TWs[i]??h);h=a;l=a;ph=m;if(m==='maint'){h=a*1.015;l=a*.985}else if(m==='bulk')h=a*1.015}else if(m==='cut'){h-=s0*.005/7;l-=s0*.01/7}else if(m==='bulk'){h+=s0*.0035/7;l+=s0*.001/7}hi.push(h);lo.push(l)})}
     mkChart('pgW',{type:'line',data:{labels:L,datasets:[{label:'Hız üst',data:hi,borderColor:'transparent',backgroundColor:gn+'26',pointRadius:0,fill:'+1',spanGaps:true},{label:'Hız alt',data:lo,borderColor:'transparent',pointRadius:0,fill:false,spanGaps:true},
       {label:'Gerçek kilo',data:TWs.map(v=>v==null?null:+v.toFixed(2)),borderColor:ink,borderWidth:2.5,pointRadius:0,tension:.35,spanGaps:true},{label:'Tartı',data:P.w,borderColor:'transparent',backgroundColor:bl,pointRadius:3.5,showLine:false}]},
       options:baseOpts({plugins:{legend:{display:false},tooltip:{filter:x=>x.datasetIndex>=2}},scales:{x:{ticks:{color:mu,maxRotation:0,maxTicksLimit:6},grid:{display:false}},y:{ticks:{color:mu},grid:{color:gr}}}})});
