@@ -1457,6 +1457,7 @@ function guessTags(name){const n=normKey(name);const t=[];const has=a=>a.some(x=
   if(has(['kola','gazoz','cikolata','baklava','sutlac','tatli','seker','kek','kurabiye','dondurma','bal','recel','meyvesuyu'])&&!has(['zero','light','diyet','sekersiz','sugarfree']))t.push('seker');
   if(has(['kizartma','cips','nugget','kizarmis']))t.push('kizartma');return t}
 const itTags=it=>Array.isArray(it.tags)?it.tags:guessTags(it.name||'');
+const SUGAR_FREE_G=25; /* günlük şekerli toleransı: bu miktara kadar puan düşmez */
 function dietQuality(d,date){const t=mealTotals(d);if(!t.n||!(date<today()||t.secs>=3))return null;const all=MEALS.flatMap(([k])=>(d.meals[k]||[]));const cnt=tag=>all.filter(x=>itTags(x).includes(tag)).length;
   const port=x=>x.g?Math.min(2,Math.floor(num(x.g)/70)):1;const vf=all.filter(x=>itTags(x).some(t=>t==='sebze'||t==='meyve')).reduce((a,x)=>a+port(x),0);let s=60;const why=[];
   if(vf===0){s-=15;why.push(['−','sebze/meyve yok'])}else if(vf>=3){s+=20;why.push(['+',`${vf} porsiyon sebze/meyve`])}else if(vf===2){s+=10;why.push(['+','2 porsiyon sebze/meyve'])}else why.push(['·','1 porsiyon sebze/meyve']);
@@ -1465,9 +1466,9 @@ function dietQuality(d,date){const t=mealTotals(d);if(!t.n||!(date<today()||t.se
   if(!t.fibMiss){const FT=nutT(date).fib;if(t.fib>=FT*.85){s+=10;why.push(['+',`lif ${fx(t.fib,0)} g`])}else if(t.fib<FT*.5){s-=10;why.push(['−',`lif az (${fx(t.fib,0)} g)`])}else why.push(['·',`lif ${fx(t.fib,0)} g`])}
   /* Eksi puanlar giriş sayısına değil günün toplam miktarına göre: şekerlide karbonhidrat gramı, işlenmiş ve kızartmada kalori */
   const sum=(tag,fn)=>all.filter(x=>itTags(x).includes(tag)).reduce((a,x)=>a+Math.max(0,fn(x)),0);const kc=x=>num(x.kcal)||0;
-  const pen=(v,rate,max,lbl)=>{const q=Math.min(max,v*rate);s-=q;if(q>=.5)why.push(['−',`${lbl} (−${Math.round(q)})`])};
+  const pen=(v,rate,max,lbl)=>{const q=Math.min(max,Math.max(0,v)*rate);s-=q;if(q>=.5)why.push(['−',`${lbl} (−${Math.round(q)})`])};
   const pr=sum('islenmis',kc),sg=sum('seker',x=>num(x.c)!=null?num(x.c):kc(x)/8),fr=sum('kizartma',kc);
-  pen(pr,.06,40,`işlenmiş gıda ${fx(pr,0)} kcal`);pen(sg,.4,40,`eklenmiş şekerliden ${fx(sg,0)} g karbonhidrat`);pen(fr,.03,30,`kızartma ${fx(fr,0)} kcal`);
+  pen(pr,.06,40,`işlenmiş gıda ${fx(pr,0)} kcal`);if(sg>0&&sg<=SUGAR_FREE_G)why.push(['·',`eklenmiş şekerliden ${fx(sg,0)} g karbonhidrat (${SUGAR_FREE_G} g sınırı içinde)`]);else pen(sg-SUGAR_FREE_G,.4,40,`eklenmiş şekerliden ${fx(sg,0)} g karbonhidrat`);pen(fr,.03,30,`kızartma ${fx(fr,0)} kcal`);
   return{score:clamp(Math.round(s)),why}}
 const MEALS=[['kahvalti','Kahvaltı'],['ogle','Öğle'],['aksam','Akşam'],['ara','Ara öğün']];
 function nutT(dt){const base=baseAt(dt);const k=dt?kcalInfo(dt).target:base,p=tgt('protein',120),f=num(S.settings.fatTarget)||60;return{kcal:k,base,p,fat:f,carb:Math.max(0,(k-p*4-f*9)/4),fib:num(S.settings.fiberTarget)||30}}
@@ -2288,7 +2289,7 @@ ekran: 135</pre></div></div>
     <div class="grid2" style="margin-top:10px"><div class="f f-wide"><label for="br_l">Ad</label><input id="br_l" type="text" placeholder="Kongre"></div><div class="f"><label for="br_s">Başlangıç</label><input id="br_s" type="date"></div><div class="f"><label for="br_e">Bitiş</label><input id="br_e" type="date"></div></div>
     <button class="btn small" id="br_add" style="margin-top:10px">Ara ekle</button><span class="sub" id="br_msg" style="margin-left:8px"></span></div></div>
   <div class="sec"><div class="hd"><h3>Veriler</h3></div><div class="body">
-    <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al. <span class=\'muted\'>Sürüm 10</span>'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
+    <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al. <span class=\'muted\'>Sürüm 11</span>'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
     <div class="row"><button class="btn small" id="exp">Yedek al</button><button class="btn small ghost" id="imp">İçe aktar</button><input type="file" id="impF" style="display:none"></div>
     <div class="row" style="margin-top:10px"><button class="btn small ghost" id="demo">${demoN?'Örnek verileri sil':'75 günlük örnek veri yükle'}</button></div>
     <p class="sub">Örnek veriler analizleri denemen içindir; kendi girdiğin günlerin üzerine yazılmaz ve tek tıkla silinir.</p><div id="expBox"></div></div></div>
