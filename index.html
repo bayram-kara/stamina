@@ -1463,7 +1463,11 @@ function dietQuality(d,date){const t=mealTotals(d);if(!t.n||!(date<today()||t.se
   const pm=['kahvalti','ogle','aksam'].filter(k=>(d.meals[k]||[]).reduce((a,x)=>a+(num(x.p)||0),0)>=20).length;if(pm){s+=pm*6;why.push(['+',`${pm} öğünde 20 g+ protein`])}
   if(cnt('tamtahil')){s+=5;why.push(['+','tam tahıl'])}
   if(!t.fibMiss){const FT=nutT(date).fib;if(t.fib>=FT*.85){s+=10;why.push(['+',`lif ${fx(t.fib,0)} g`])}else if(t.fib<FT*.5){s-=10;why.push(['−',`lif az (${fx(t.fib,0)} g)`])}else why.push(['·',`lif ${fx(t.fib,0)} g`])}
-  const pr=cnt('islenmis'),sg=cnt('seker'),fr=cnt('kizartma');if(pr){s-=Math.min(30,pr*10);why.push(['−',`${pr} işlenmiş gıda`])}if(sg){s-=Math.min(30,sg*10);why.push(['−',`${sg} eklenmiş şekerli`])}if(fr){s-=Math.min(24,fr*8);why.push(['−',`${fr} kızartma`])}
+  /* Eksi puanlar giriş sayısına değil günün toplam miktarına göre: şekerlide karbonhidrat gramı, işlenmiş ve kızartmada kalori */
+  const sum=(tag,fn)=>all.filter(x=>itTags(x).includes(tag)).reduce((a,x)=>a+Math.max(0,fn(x)),0);const kc=x=>num(x.kcal)||0;
+  const pen=(v,rate,max,lbl)=>{const q=Math.min(max,v*rate);s-=q;if(q>=.5)why.push(['−',`${lbl} (−${Math.round(q)})`])};
+  const pr=sum('islenmis',kc),sg=sum('seker',x=>num(x.c)!=null?num(x.c):kc(x)/8),fr=sum('kizartma',kc);
+  pen(pr,.06,40,`işlenmiş gıda ${fx(pr,0)} kcal`);pen(sg,.4,40,`eklenmiş şekerliden ${fx(sg,0)} g karbonhidrat`);pen(fr,.03,30,`kızartma ${fx(fr,0)} kcal`);
   return{score:clamp(Math.round(s)),why}}
 const MEALS=[['kahvalti','Kahvaltı'],['ogle','Öğle'],['aksam','Akşam'],['ara','Ara öğün']];
 function nutT(dt){const base=baseAt(dt);const k=dt?kcalInfo(dt).target:base,p=tgt('protein',120),f=num(S.settings.fatTarget)||60;return{kcal:k,base,p,fat:f,carb:Math.max(0,(k-p*4-f*9)/4),fib:num(S.settings.fiberTarget)||30}}
@@ -2284,7 +2288,7 @@ ekran: 135</pre></div></div>
     <div class="grid2" style="margin-top:10px"><div class="f f-wide"><label for="br_l">Ad</label><input id="br_l" type="text" placeholder="Kongre"></div><div class="f"><label for="br_s">Başlangıç</label><input id="br_s" type="date"></div><div class="f"><label for="br_e">Bitiş</label><input id="br_e" type="date"></div></div>
     <button class="btn small" id="br_add" style="margin-top:10px">Ara ekle</button><span class="sub" id="br_msg" style="margin-left:8px"></span></div></div>
   <div class="sec"><div class="hd"><h3>Veriler</h3></div><div class="body">
-    <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al. <span class=\'muted\'>Sürüm 9</span>'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
+    <p class="sub" style="margin-top:0">${sortedDates().length} günlük kayıt. ${DB?'Hesabına bağlı olarak saklanıyor, yalnızca sen görebilirsin.':'Veriler yalnızca bu telefonda saklanıyor; düzenli yedek al. <span class=\'muted\'>Sürüm 10</span>'} ${S.settings.lastBackup?`Son yedek: ${esc(fmtLong(S.settings.lastBackup))}.`:'Henüz yedek alınmadı.'}</p>
     <div class="row"><button class="btn small" id="exp">Yedek al</button><button class="btn small ghost" id="imp">İçe aktar</button><input type="file" id="impF" style="display:none"></div>
     <div class="row" style="margin-top:10px"><button class="btn small ghost" id="demo">${demoN?'Örnek verileri sil':'75 günlük örnek veri yükle'}</button></div>
     <p class="sub">Örnek veriler analizleri denemen içindir; kendi girdiğin günlerin üzerine yazılmaz ve tek tıkla silinir.</p><div id="expBox"></div></div></div>
